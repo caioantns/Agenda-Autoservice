@@ -658,6 +658,9 @@ def analisar_os(conteudo):
         if existente:
             avisos.insert(0, f"⚠️ A OS nº {campos['numero_os']} já foi cadastrada "
                              f"(serviço de {existente.data}, {existente.status}). Cuidado para não duplicar.")
+    if origem == "parcial":
+        avisos.insert(0, "⚠️ Esse modelo de OS não foi reconhecido por completo (a empresa pode ter mudado "
+                         "o formato). Preenchi só o que achei: confira e complete os campos vazios.")
     return campos, origem, avisos
 
 

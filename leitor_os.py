@@ -73,17 +73,31 @@ def limpar_texto_pdf(texto):
     return texto
 
 
-def extrair_texto_pdf(conteudo):
+def extrair_textos_pdf(conteudo):
+    """Devolve as versões do texto do PDF: a normal e a "com layout". PDFs
+    gerados de jeitos diferentes (botão do portal, "Imprimir > Salvar como PDF")
+    saem com o texto em ordens diferentes, e um dos dois costuma dar certo."""
     try:
         leitor = PdfReader(io.BytesIO(conteudo))
         if leitor.is_encrypted:
-            raise ErroLeituraOS("Esse PDF está protegido por senha.")
-        texto = "\n".join((pagina.extract_text() or "") for pagina in leitor.pages[:6])
-    except ErroLeituraOS:
-        raise
+            try:
+                leitor.decrypt("")  # muitos PDFs "protegidos" abrem sem senha
+            except Exception:
+                pass
+        paginas = leitor.pages[:6]
+        textos = ["\n".join((p.extract_text() or "") for p in paginas)]
+        try:
+            textos.append("\n".join((p.extract_text(extraction_mode="layout") or "") for p in paginas))
+        except Exception:
+            pass
     except Exception:
-        raise ErroLeituraOS("Não consegui abrir esse PDF. Confira se o arquivo não está corrompido.")
-    return limpar_texto_pdf(texto)
+        raise ErroLeituraOS("Não consegui abrir esse PDF. Confira se o arquivo não está corrompido ou protegido por senha.")
+    return [limpar_texto_pdf(t) for t in textos if t and t.strip()]
+
+
+def extrair_texto_pdf(conteudo):
+    textos = extrair_textos_pdf(conteudo)
+    return textos[0] if textos else ""
 
 
 def _achar(padrao, texto, grupo=1, flags=0):
@@ -150,33 +164,51 @@ def _juntar_observacoes(partes):
 # Modelos conhecidos
 # ----------------------------------------------------------------------
 
+A = r"\S{1,3}"  # um caractere acentuado, quebrado ou não (ç, ã, �...)
+
+
 def ler_sat_company(t):
     c = dict(CAMPOS_VAZIOS, empresa="SAT Company")
-    c["tipo_servico"] = _achar(r'"([^"]+)"\s*N\.º\s*\d+', t)
-    c["numero_os"] = _achar(r'"[^"]+"\s*N\.º\s*(\d+)', t)
+    m = re.search(r'["“”]?([A-Za-zÀ-ú\ufffd ]{4,30})["“”]?\s*N\s*[.º°o]+\s*(\d{5,})', t)
+    if m:
+        c["tipo_servico"] = _espacos(m.group(1))
+        c["numero_os"] = m.group(2)
+    else:
+        c["numero_os"] = _achar(r"(?:OS|Ordem de Servi\S{1,3}o)\D{0,12}(\d{6,})", t, flags=re.I)
     # A parte do contrato tem nome e endereço numa linha só, mais fácil de ler.
-    c["cliente_nome"] = _espacos(_achar(r"Nome/Razão Social:\s*(.+?)\s*\.\s*CPF/CNPJ", t))
+    c["cliente_nome"] = _espacos(_achar(rf"Nome/Raz{A}o Social:\s*(.+?)\s*\.?\s*CPF/CNPJ", t))
     if not c["cliente_nome"]:
-        c["cliente_nome"] = _espacos(_achar(r"Cliente:\s*(.+?)\s*Telefone:", t, flags=re.S))
-    c["cliente_telefone"] = formatar_telefone(_achar(r"Telefone:\s*([\d()\s-]{8,})", t))
+        c["cliente_nome"] = _espacos(_achar(r"Cliente:\s*(.+?)\s*(?:Telefone|Fone|Celular|CPF|\n)", t, flags=re.S))
+    c["cliente_telefone"] = formatar_telefone(_achar(r"(?:Telefone|Celular|Fone)[^:\n]{0,12}:\s*([\d()\s+-]{8,})", t))
     m = re.search(
-        r"Endereço:\s*(.+?)\s*,\s*(\S*)\s*Bairro:\s*(.*?)\s*Município:\s*(.+?)\s*CEP:\s*(\d+)\s*UF:\s*([A-Z]{2})", t)
+        rf"Endere{A}o:\s*(.+?)\s*,\s*(\S*)\s*Bairro:\s*(.*?)\s*Munic{A}pio:\s*(.+?)\s*CEP:\s*([\d.-]+)\s*UF:\s*([A-Z]{{2}})", t, re.S)
     if m:
         c["endereco"] = montar_endereco(m.group(1), m.group(2), m.group(3), m.group(4), m.group(6))
         c["cep"] = formatar_cep(m.group(5))
-    c["placa"] = _achar(r"Placa:\s*([A-Z0-9]{7})", t)
-    fabricante = _achar(r"Fabricante:\s*(.+?)\s*Modelo:", t)
-    modelo = _achar(r"Modelo:\s*(.+?)\s*Tipo:", t)
+    else:
+        # Campos em linhas/ordens diferentes: lê cada um separado.
+        linha = _achar(rf"(?:Local de Instala\S{{1,4}}o|Endere{A}o)[^:\n]*:\s*([^\n]+)", t)
+        linha = re.split(r"\s+(?:CEP|Bairro|Complemento)\s*:", linha)[0]
+        m2 = re.match(r"(.+?)\s*(?:,|N\s*[.º°o]+\s*:?)\s*(\S+)\s*$", linha.strip())
+        rua, numero = (m2.group(1), m2.group(2)) if m2 else (linha, "")
+        bairro = _achar(r"Bairro:\s*([^\n]+?)(?:\s+Munic|\s+Cidade|\s+CEP|\n|$)", t)
+        cidade = _achar(rf"(?:Munic{A}pio|Cidade):\s*([^\n]+?)(?:\s+CEP|\s+UF|\n|$)", t)
+        uf = _achar(r"UF:\s*([A-Z]{2})", t)
+        c["endereco"] = montar_endereco(rua, numero, bairro, cidade, uf) if rua else ""
+        c["cep"] = formatar_cep(_achar(r"CEP:\s*([\d.-]{8,10})", t))
+    c["placa"] = _achar(r"Placa:\s*([A-Z0-9]{3}-?[A-Z0-9]{4})", t).replace("-", "")
+    fabricante = _achar(r"Fabricante:\s*(.+?)\s*(?:Modelo:|\n)", t)
+    modelo = _achar(r"Modelo:\s*(.+?)\s*(?:Tipo:|Ano|Cor:|\n)", t)
     c["veiculo"] = _espacos(f"{fabricante} {modelo}")
-    m = re.search(r"AGENDADO PARA\s*(\d{2}/\d{2}/\d{4}).{0,12}?PER\S{0,3}ODO:\s*(\w+)", t, re.S)
+    m = re.search(rf"AGENDAD\S*\s+PARA\s*:?\s*(\d{{2}}/\d{{2}}/\d{{4}}).{{0,30}}?PER\S{{1,3}}ODO\s*:?\s*(\S+)", t, re.S | re.I)
     if m:
         c["data"] = m.group(1)
         c["periodo"] = normalizar_periodo(m.group(2))
-    equipamento = _achar(r"Equipamento:\s*(.+?)\s*Km:", t)
-    obs = _achar(r"Obs:\s*(.+?)\s*O presente instrumento", t, flags=re.S)
+    equipamento = _achar(r"Equipamento:\s*(.+?)\s*(?:Km:|\n)", t)
+    obs = _achar(r"Obs:\s*(.+?)\s*(?:O presente instrumento|$)", t, flags=re.S)
     c["observacoes"] = _juntar_observacoes([
         f"Equipamento: {equipamento}" if equipamento else "",
-        obs,
+        obs[:600],
     ])
     return c
 
@@ -253,21 +285,64 @@ def ler_zen_seguros(t):
 
 MODELOS_CONHECIDOS = [
     # (nome, como reconhecer pelo texto, função de leitura)
-    ("SAT Company", lambda t: "SAT COMPANY" in t.upper() and "Nome/Razão Social" in t, ler_sat_company),
+    ("SAT Company", lambda t: re.search(r"SAT\s*COMPANY", t, re.I) is not None, ler_sat_company),
     ("CEABS", lambda t: "CEABS" in t.upper() and "Proprietário:" in t, ler_ceabs),
     # A OS da Zen não traz o nome da empresa em texto, só no logo.
     ("Zen Seguros", lambda t: "DADOS DO ASSOCIADO" in t and "TÉCNICO RESP." in t, ler_zen_seguros),
 ]
 
 
+def ler_generico(t):
+    """Último recurso, sem IA: procura no texto o que tem formato conhecido
+    (placa, telefone, CEP, data, período, nº da OS) e alguns rótulos comuns."""
+    c = dict(CAMPOS_VAZIOS)
+    T = t.upper()
+    for nome, chave in (("SAT Company", "SAT COMPANY"), ("CEABS", "CEABS"), ("Suhai", "SUHAI"), ("Zen Seguros", "ZEN ")):
+        if chave in T:
+            c["empresa"] = nome
+            break
+    for tipo, chave in (("Manutenção", "MANUTEN"), ("Retirada", "RETIRADA"), ("Instalação", "INSTALA")):
+        if chave in T:
+            c["tipo_servico"] = tipo
+            break
+    c["numero_os"] = _achar(r"(?:N[º°o.]*\s*(?:da\s*)?OS|OS\s*N[º°o.]*|Protocolo)\s*:?\s*([A-Z0-9-]{4,})", t, flags=re.I)
+    c["cliente_nome"] = _espacos(_achar(
+        r"(?:Nome/Raz\S{1,3}o Social|Propriet\S{1,3}rio|Associado|Segurado|Cliente|Nome)\s*:\s*([^\n]{3,80}?)(?:\s{2,}|\s+CPF|\n|$)", t))
+    telefones = re.findall(r"\(?\b\d{2}\)?\s*9?\d{4}[-\s]?\d{4}\b", t)
+    c["cliente_telefone"] = next((x for x in (formatar_telefone(f) for f in telefones) if x), "")
+    c["cep"] = formatar_cep(_achar(r"\b(\d{5}-?\d{3})\b", t))
+    c["placa"] = _achar(r"\b([A-Z]{3}-?\d[A-Z0-9]\d{2})\b", t).replace("-", "")
+    rua = _achar(r"\b((?:RUA|R\.|AVENIDA|AV\.|ESTRADA|ESTR\.|TRAVESSA|RODOVIA|ALAMEDA|PRA\S{1,3}A)\s[^\n]{3,90})", t, flags=re.I)
+    c["endereco"] = _espacos(re.split(r"\s+CEP\b", rua)[0]).rstrip(" ,-")
+    m = re.search(r"(\d{2}/\d{2}/\d{4})[^\n]{0,25}?(manh\S*|tarde|integral|comercial)", t, re.I)
+    if m:
+        c["data"], c["periodo"] = m.group(1), normalizar_periodo(m.group(2))
+    return c
+
+
+def _preenchidos(campos):
+    return sum(1 for k in ("cliente_nome", "cliente_telefone", "endereco", "placa", "data", "numero_os") if campos.get(k))
+
+
+def _completar(principal, extra):
+    for k, v in extra.items():
+        if not principal.get(k) and v:
+            principal[k] = v
+    return principal
+
+
 def ler_modelo_conhecido(texto):
+    """Devolve (campos, completo). completo=False quando o modelo foi reconhecido
+    mas faltou o básico (provavelmente a empresa mudou o layout)."""
+    melhor = None
     for _nome, reconhece, ler in MODELOS_CONHECIDOS:
         if reconhece(texto):
             campos = ler(texto)
-            # Só aceita se achou o básico; senão deixa a IA tentar.
             if campos["cliente_nome"] and (campos["endereco"] or campos["placa"]):
-                return campos
-    return None
+                return campos, True
+            if melhor is None or _preenchidos(campos) > _preenchidos(melhor):
+                melhor = campos
+    return melhor, False
 
 
 # ----------------------------------------------------------------------
@@ -432,15 +507,39 @@ def identificar_tipo(conteudo):
 
 
 def ler_os(conteudo, empresas=(), tipos=()):
-    """Devolve (campos, origem). origem = 'leitor' (modelo conhecido) ou 'ia'."""
+    """Devolve (campos, origem). origem = 'leitor' (modelo conhecido), 'ia' ou
+    'parcial' (só parte dos campos achada; a tela pede para completar)."""
     tipo_mime = identificar_tipo(conteudo)
     if not tipo_mime:
         raise ErroLeituraOS("Envie a OS em PDF ou foto (JPG/PNG).")
 
+    parcial = None
     if tipo_mime == "application/pdf":
-        texto = extrair_texto_pdf(conteudo)
-        campos = ler_modelo_conhecido(texto)
-        if campos:
-            return campos, "leitor"
+        textos = extrair_textos_pdf(conteudo)
+        for texto in textos:
+            campos, completo = ler_modelo_conhecido(texto)
+            if completo:
+                return campos, "leitor"
+            if campos and (parcial is None or _preenchidos(campos) > _preenchidos(parcial)):
+                parcial = campos
+        for texto in textos:
+            generico = ler_generico(texto)
+            parcial = _completar(parcial, generico) if parcial else generico
 
-    return ler_com_ia(conteudo, tipo_mime, empresas, tipos), "ia"
+    if ia_configurada():
+        try:
+            return ler_com_ia(conteudo, tipo_mime, empresas, tipos), "ia"
+        except ErroLeituraOS:
+            if not parcial or _preenchidos(parcial) == 0:
+                raise
+
+    if parcial and _preenchidos(parcial) > 0:
+        return parcial, "parcial"
+    if tipo_mime == "application/pdf":
+        raise ErroLeituraOS(
+            "Esse PDF parece ser uma imagem (sem texto), então só a leitura por IA consegue ler. "
+            "Configure a ANTHROPIC_API_KEY no Railway ou preencha o cadastro à mão."
+        )
+    raise ErroLeituraOS(
+        "Para ler foto da OS é preciso a leitura por IA: configure a ANTHROPIC_API_KEY no Railway."
+    )
