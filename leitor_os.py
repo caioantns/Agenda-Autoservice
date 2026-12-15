@@ -1,7 +1,7 @@
 """Leitura automática de Ordens de Serviço (OS) em PDF ou foto.
 
 Dois caminhos:
-1. Modelos conhecidos (SAT Company, CEABS, Zen Seguros): o texto é tirado do
+1. Modelos conhecidos (SAT Company, CEABS, Zen Seguros, Suhai): o texto é tirado do
    PDF e os campos são localizados por padrões fixos. Grátis e instantâneo.
 2. Qualquer outro modelo, PDF escaneado ou foto: envia o arquivo para a IA do
    Claude (API da Anthropic), que devolve os campos já organizados. Só funciona
@@ -283,12 +283,94 @@ def ler_zen_seguros(t):
     return c
 
 
+def ler_suhai(t):
+    c = dict(CAMPOS_VAZIOS, empresa="Suhai")
+    # O número da OS da Suhai é o NSU, no topo da página.
+    c["numero_os"] = _achar(r"NSU:\s*(\d+)", t)
+    c["cliente_nome"] = _espacos(_achar(r"Cliente:\s*(.+?)\s*(?:\n|Telefones?:)", t))
+    # "Telefones: 21999999999--- Contato: ..." (pode vir mais de um número).
+    trecho_telefones = _achar(r"Telefones?:\s*(.+?)(?:Contato:|\n\s*DADOS DO ATENDIMENTO)", t, flags=re.S)
+    telefones = []
+    for bruto in re.findall(r"\(?\d{2}\)?\s*9?\d{4}[-\s]?\d{4}", trecho_telefones):
+        formatado = formatar_telefone(bruto)
+        if formatado and formatado not in telefones:
+            telefones.append(formatado)
+    c["cliente_telefone"] = telefones[0] if telefones else ""
+    contato = _espacos(_achar(r"Contato:\s*(.+?)(?:\n|DADOS DO ATENDIMENTO)", t))
+    # "Tipo do Chamado: Instalação - RASTREADOR PADRÃO" -> tipo + equipamento.
+    tipo_chamado = _espacos(_achar(r"Tipo do Chamado:\s*(.+?)(?:\s*ID Equipamento:|\n)", t))
+    partes_tipo = [p.strip() for p in re.split(r"\s+-\s+", tipo_chamado, maxsplit=1) if p.strip()]
+    tipo = partes_tipo[0] if partes_tipo else ""
+    c["tipo_servico"] = {
+        "instalação": "Instalação", "instalacao": "Instalação",
+        "manutenção": "Manutenção", "manutencao": "Manutenção",
+        "retirada": "Retirada", "revisão": "Revisão", "revisao": "Revisão",
+    }.get(tipo.lower(), tipo)
+    equipamento = partes_tipo[1] if len(partes_tipo) > 1 else ""
+    if equipamento.isupper():
+        equipamento = equipamento.capitalize()
+    # Data e hora agendadas; o período vem escrito na descrição do chamado
+    # ("... no período da Manhã (08:00 às 13:00) ...").
+    hora = None
+    m = re.search(r"Data e Hora Agendad[oa]:\s*(\d{2}/\d{2}/\d{4})(?:\s+(\d{1,2}):(\d{2}))?", t)
+    if m:
+        c["data"] = m.group(1)
+        hora = int(m.group(2)) if m.group(2) else None
+    else:
+        m = re.search(r"agendad[oa] para (\d{2})-(\d{2})-(\d{4})", t, re.I)
+        if m:
+            c["data"] = f"{m.group(1)}/{m.group(2)}/{m.group(3)}"
+    c["periodo"] = normalizar_periodo(
+        _achar(r"per\S{1,3}odo (?:da|de|do)\s+(Manh\S+|Tarde|Integral|Comercial)", t, flags=re.I))
+    if not c["periodo"] and hora is not None:
+        c["periodo"] = "Manhã" if hora < 13 else "Tarde"
+    # O bloco "Local do Atendimento" traz rua/bairro/cidade/UF, mas não o
+    # número: ele (com complemento, CEP e referência) só aparece na descrição,
+    # em "Local da Instalação: Rua Exemplo, 123 casa 02 - Bairro - Cidade - RJ (20000-000)".
+    rua = _espacos(_achar(r"Local do Atendimento:\s*(.+?)\s*Bairro:", t, flags=re.S))
+    bairro = _espacos(_achar(r"Bairro:\s*(.+?)\s*Cidade:", t, flags=re.S))
+    cidade = _espacos(_achar(r"Cidade:\s*(.+?)\s*Estado:", t, flags=re.S))
+    uf = _achar(r"Estado:\s*([A-Z]{2})", t)
+    local_descricao = _achar(
+        r"Local d[aeo] (?:Instala\S+|Manuten\S+|Retirada):\s*(.+?)(?:\.\s*Ref:|\n\s*DADOS DO VE|$)",
+        t, flags=re.S)
+    numero = complemento = ""
+    m = re.search(r",\s*(\d+|S/?N)\b[ \t]*(.*?)\s*-\s*", local_descricao, re.S)
+    if m:
+        numero, complemento = m.group(1), _espacos(m.group(2))
+    if not rua:
+        rua = _espacos(local_descricao.split(",")[0])
+    c["endereco"] = montar_endereco(rua, _espacos(f"{numero} {complemento}"), bairro, cidade, uf) if rua else ""
+    c["cep"] = formatar_cep(_achar(r"\((\d{5}-?\d{3})\)", local_descricao))
+    referencia = _espacos(_achar(r"\bRef:\s*([^\n]+)", t)).rstrip(".")
+    c["placa"] = _achar(r"Placa:\s*([A-Z0-9]{3}-?[A-Z0-9]{4})", t).replace("-", "")
+    tipo_veiculo = _achar(r"DADOS DO VE\S+\s*Tipo:\s*(\S+)", t)
+    marca = _espacos(_achar(r"Marca:\s*(.+?)\s*Modelo:", t, flags=re.S))
+    modelo = _espacos(_achar(r"Modelo:\s*(.+?)\s*Cor:", t, flags=re.S))
+    cor = _espacos(_achar(r"Cor:\s*(.+?)(?:\n\s*DADOS DO SERVI|\n|$)", t, flags=re.S))
+    c["veiculo"] = _espacos(f"{marca} {modelo}")
+    # "Técnico: ______" em branco não casa (precisa começar com letra).
+    c["tecnico"] = _espacos(_achar(r"Técnico:\s*([A-Za-zÀ-ú][^\n_]{2,60}?)(?:Início|\n|$)", t))
+    c["observacoes"] = _juntar_observacoes([
+        f"Equipamento: {equipamento}" if equipamento else "",
+        " · ".join(p for p in (tipo_veiculo, f"Cor: {cor}" if cor else "") if p),
+        f"Referência: {referencia}" if referencia.lower() not in ("", "outro", "outra", "outros", "-") else "",
+        f"Contato: {contato}" if contato and contato.upper() != c["cliente_nome"].upper() else "",
+        f"Outros telefones: {', '.join(telefones[1:])}" if len(telefones) > 1 else "",
+    ])
+    return c
+
+
 MODELOS_CONHECIDOS = [
     # (nome, como reconhecer pelo texto, função de leitura)
     ("SAT Company", lambda t: re.search(r"SAT\s*COMPANY", t, re.I) is not None, ler_sat_company),
     ("CEABS", lambda t: "CEABS" in t.upper() and "Proprietário:" in t, ler_ceabs),
     # A OS da Zen não traz o nome da empresa em texto, só no logo.
     ("Zen Seguros", lambda t: "DADOS DO ASSOCIADO" in t and "TÉCNICO RESP." in t, ler_zen_seguros),
+    # A da Suhai também só traz o nome no logo; reconhece pelo layout
+    # (NSU no topo + "DADOS DO CHAMADO" / "Tipo do Chamado").
+    ("Suhai", lambda t: "DADOS DO CHAMADO" in t and "Tipo do Chamado:" in t
+     and re.search(r"\bNSU:", t) is not None, ler_suhai),
 ]
 
 

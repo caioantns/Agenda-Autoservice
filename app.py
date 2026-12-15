@@ -27,10 +27,30 @@ from models import (
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 app = Flask(__name__)
-app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
+_url_banco = os.environ.get(
     "DATABASE_URL", f"sqlite:///{os.path.join(BASE_DIR, 'servicos.db')}"
 )
+# Alguns provedores entregam a URL como postgres://, que o SQLAlchemy atual
+# não aceita; o formato esperado é postgresql://.
+if _url_banco.startswith("postgres://"):
+    _url_banco = "postgresql://" + _url_banco[len("postgres://"):]
+app.config["SQLALCHEMY_DATABASE_URI"] = _url_banco
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+# Confere a conexão antes de usar: evita erro quando o banco (Railway) fecha
+# uma conexão que ficou parada por muito tempo.
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True}
+
+
+@app.url_defaults
+def versionar_arquivos_estaticos(endpoint, valores):
+    """Acrescenta ?v=<data do arquivo> aos CSS/JS: depois de um deploy, o
+    celular baixa a versão nova em vez de continuar com a guardada no cache."""
+    if endpoint == "static" and "filename" in valores and "v" not in valores:
+        caminho = os.path.join(app.static_folder, valores["filename"])
+        try:
+            valores["v"] = int(os.path.getmtime(caminho))
+        except OSError:
+            pass
 app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024  # uploads (OS em PDF/foto, backups) até 20 MB
 
 # Detecta se está rodando numa hospedagem (Railway/Render/PythonAnywhere).
@@ -239,6 +259,32 @@ def normalizar_texto(texto):
     return "".join(c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn")
 
 
+ORDEM_PERIODO = {"Manhã": 0, "Integral": 1, "Tarde": 2}
+ORDEM_STATUS_ABERTO = {"Em andamento": 0, "Agendado": 1}
+
+
+def data_do_servico(servico):
+    """Data do serviço como date, ou None se estiver ilegível no banco."""
+    try:
+        return datetime.strptime(servico.data, "%d/%m/%Y").date()
+    except (ValueError, TypeError):
+        return None
+
+
+def ordenar_servicos(servicos):
+    """Data, depois período (manhã antes da tarde) e, no mesmo período,
+    quem já está em andamento na frente dos agendados."""
+    return sorted(
+        servicos,
+        key=lambda s: (
+            data_do_servico(s) or date.max,
+            ORDEM_PERIODO.get(s.periodo, 9),
+            ORDEM_STATUS_ABERTO.get(s.status, 2),
+            s.id,
+        ),
+    )
+
+
 def tipo_exige_retirado(tipo_servico):
     return normalizar_texto(tipo_servico) == "retirada"
 
@@ -392,25 +438,30 @@ def home():
 def home_stats():
     tecnico_filtro = tecnico_da_sessao()
 
-    hoje_str = hoje_brasil().strftime("%d/%m/%Y")
+    hoje = hoje_brasil()
+    hoje_str = hoje.strftime("%d/%m/%Y")
     query_hoje = Servico.query.filter_by(data=hoje_str)
     if tecnico_filtro is not None:
         query_hoje = query_hoje.filter_by(tecnico=tecnico_filtro)
-    servicos_hoje = query_hoje.count()
+    lista_hoje = ordenar_servicos(query_hoje.all())
+    servicos_hoje = len([s for s in lista_hoje if s.status != "Cancelado"])
 
-    hoje = hoje_brasil()
     limite = hoje + timedelta(days=6)
     proximos_7_dias = 0
     todos_servicos = Servico.query.filter(Servico.status != "Cancelado")
     if tecnico_filtro is not None:
         todos_servicos = todos_servicos.filter(Servico.tecnico == tecnico_filtro)
+    abertos_futuros = []
     for s in todos_servicos.all():
-        try:
-            d = datetime.strptime(s.data, "%d/%m/%Y").date()
-        except ValueError:
+        d = data_do_servico(s)
+        if d is None:
             continue
         if hoje <= d <= limite:
             proximos_7_dias += 1
+        if d >= hoje and s.status in ORDEM_STATUS_ABERTO:
+            abertos_futuros.append(s)
+    abertos_futuros = ordenar_servicos(abertos_futuros)
+    proximo_servico = abertos_futuros[0].to_dict() if abertos_futuros else None
 
     total_empresas = ListaValor.query.filter_by(categoria="empresa").count()
     total_equipamentos_indisponiveis = 0
@@ -425,6 +476,8 @@ def home_stats():
     return jsonify({
         "os_novas": os_novas,
         "servicos_hoje": servicos_hoje,
+        "lista_hoje": [s.to_dict() for s in lista_hoje],
+        "proximo_servico": proximo_servico,
         "proximos_7_dias": proximos_7_dias,
         "total_empresas": total_empresas,
         "equipamentos_fora_do_estoque": total_equipamentos_indisponiveis,
@@ -455,6 +508,111 @@ def agenda():
         horarios_opcoes=HORARIOS_OPCOES, hoje=hoje, aba_ativa="agenda",
         role=session.get("role"), tecnico_nome=session.get("tecnico_nome", ""),
     )
+
+
+@app.route("/busca")
+@login_obrigatorio
+def busca():
+    return render_template("busca.html", aba_ativa="busca", role=session.get("role"))
+
+
+def _somente_letras_numeros(texto):
+    return re.sub(r"[^a-z0-9]", "", normalizar_texto(texto))
+
+
+@app.route("/api/buscar")
+@login_obrigatorio
+def buscar_servicos():
+    """Busca geral: placa, cliente, telefone, nº da OS, equipamento, empresa,
+    veículo ou endereço. Técnico só encontra os próprios serviços."""
+    termo_bruto = (request.args.get("q") or "").strip()
+    termos = [t for t in normalizar_texto(termo_bruto).split() if t]
+    if not termos or len(_somente_letras_numeros(termo_bruto)) < 2:
+        return jsonify({"servicos": [], "equipamentos": [], "termo": termo_bruto})
+
+    tecnico_filtro = tecnico_da_sessao()
+    query = Servico.query
+    if tecnico_filtro is not None:
+        query = query.filter_by(tecnico=tecnico_filtro)
+
+    termo_compacto = _somente_letras_numeros(termo_bruto)
+    hoje = hoje_brasil()
+    encontrados = []
+    for s in query.all():
+        campos = [
+            s.cliente_nome, s.placa, s.numero_os, s.cliente_telefone, s.empresa,
+            s.veiculo, s.endereco, s.tecnico, s.tipo_servico, s.observacoes,
+            s.equipamento_retirado_codigo, s.equipamento_instalado_codigo,
+        ]
+        texto = normalizar_texto(" ".join(c or "" for c in campos))
+        compacto = _somente_letras_numeros(texto)
+        if not all(t in texto or _somente_letras_numeros(t) in compacto for t in termos):
+            continue
+        # Placa, nº da OS, telefone e equipamento exatos vão para o topo.
+        exatos = [
+            _somente_letras_numeros(s.placa), _somente_letras_numeros(s.numero_os),
+            _somente_letras_numeros(s.cliente_telefone),
+            _somente_letras_numeros(s.equipamento_retirado_codigo),
+        ] + [_somente_letras_numeros(c) for c in codigos_instalados_lista(s.equipamento_instalado_codigo)]
+        pontos = 100 if termo_compacto in exatos else 50 if any(termo_compacto in e for e in exatos if e) else 0
+        d = data_do_servico(s)
+        futuro = bool(d and d >= hoje and s.status in ORDEM_STATUS_ABERTO)
+        encontrados.append((pontos, futuro, d, s))
+
+    def ordem_busca(item):
+        pontos, futuro, d, s = item
+        # Depois da relevância: próximos serviços abertos primeiro (do mais
+        # perto para o mais longe); o restante, do mais recente para o antigo.
+        data_ordem = d.toordinal() if (d and futuro) else -(d.toordinal() if d else 0)
+        return (-pontos, 0 if futuro else 1, data_ordem, -s.id)
+
+    encontrados.sort(key=ordem_busca)
+    servicos = [item[3].to_dict() for item in encontrados[:50]]
+
+    equipamentos = []
+    for e in Equipamento.query.order_by(Equipamento.empresa, Equipamento.codigo).all():
+        if tecnico_filtro is not None and not (
+            e.status == STATUS_COM_TECNICO and e.tecnico == tecnico_filtro
+        ):
+            continue
+        texto = normalizar_texto(" ".join([e.codigo or "", e.empresa or "", e.modelo or "", e.tecnico or "", e.status or ""]))
+        if all(t in texto or _somente_letras_numeros(t) in _somente_letras_numeros(texto) for t in termos):
+            equipamentos.append(e.to_dict())
+        if len(equipamentos) >= 20:
+            break
+
+    return jsonify({"servicos": servicos, "equipamentos": equipamentos, "termo": termo_bruto})
+
+
+@app.route("/api/saude")
+@admin_obrigatorio
+def saude_do_banco():
+    """Mostra ao admin qual banco está em uso (sem expor senha/URL), para
+    conferir se os dados estão num banco permanente ou num arquivo local."""
+    dialeto = db.engine.dialect.name
+    url = app.config["SQLALCHEMY_DATABASE_URI"]
+    arquivo_dentro_do_app = False
+    if dialeto == "sqlite" and url.startswith("sqlite:///"):
+        caminho = url[len("sqlite:///"):]
+        arquivo_dentro_do_app = os.path.abspath(caminho).startswith(BASE_DIR + os.sep)
+    persistente_provavel = dialeto != "sqlite" or not arquivo_dentro_do_app
+    if dialeto != "sqlite":
+        aviso = "Banco externo configurado (ex.: Postgres do Railway): os dados não dependem do disco do app."
+    elif arquivo_dentro_do_app and EM_PRODUCAO:
+        aviso = ("ATENÇÃO: o banco é um arquivo SQLite dentro da pasta do app. "
+                 "Num deploy novo esse arquivo pode ser apagado. Configure um Postgres "
+                 "(DATABASE_URL) ou um volume permanente e faça backup.")
+    elif arquivo_dentro_do_app:
+        aviso = "Banco SQLite local (teste nesta máquina)."
+    else:
+        aviso = "Banco SQLite fora da pasta do app (provavelmente num volume permanente)."
+    return jsonify({
+        "banco": "PostgreSQL" if dialeto == "postgresql" else dialeto,
+        "em_producao": EM_PRODUCAO,
+        "database_url_configurada": bool(os.environ.get("DATABASE_URL")),
+        "persistente_provavel": persistente_provavel,
+        "aviso": aviso,
+    })
 
 
 @app.route("/resumo")
@@ -1176,6 +1334,37 @@ def exportar_servicos_excel():
         nome_arquivo = f"resumo_{ano}-{mes:02d}" + (f"_{sufixo_empresa}" if sufixo_empresa else "") + ".xlsx"
     else:
         nome_arquivo = f"backup_servicos_{datetime.now(FUSO_BRASIL).strftime('%Y-%m-%d_%Hh%M')}.xlsx"
+        if usuario_atual_e_admin():
+            # Backup do admin leva também estoque, listas, usuários (sem
+            # senhas) e a caixa de OS novas — não só os serviços.
+            ws_eq = wb.create_sheet("Equipamentos")
+            ws_eq.append(["ID", "Empresa", "Modelo", "Código", "Status", "Técnico", "Retirado em"])
+            _estilizar_cabecalho(ws_eq)
+            for e in Equipamento.query.order_by(Equipamento.empresa, Equipamento.codigo).all():
+                d = e.to_dict()
+                ws_eq.append([e.id, d["empresa"], d["modelo"], d["codigo"], d["status"], d["tecnico"], d["retirado_em"]])
+
+            ws_listas = wb.create_sheet("Listas")
+            ws_listas.append(["Categoria", "Valor"])
+            _estilizar_cabecalho(ws_listas)
+            for item in ListaValor.query.order_by(ListaValor.categoria, ListaValor.valor).all():
+                ws_listas.append([item.categoria, item.valor])
+
+            ws_usuarios = wb.create_sheet("Usuários")
+            ws_usuarios.append(["ID", "Nome", "Usuário", "Perfil", "Técnico vinculado", "Ativo"])
+            _estilizar_cabecalho(ws_usuarios)
+            for u in Usuario.query.order_by(Usuario.nome).all():
+                ws_usuarios.append([u.id, u.nome, u.usuario, u.role, u.tecnico_nome or "", "Sim" if u.ativo else "Não"])
+
+            ws_os = wb.create_sheet("OS novas")
+            ws_os.append(["ID", "Criada em", "Origem", "Arquivo", "Status", "Campos (JSON)", "Avisos (JSON)"])
+            _estilizar_cabecalho(ws_os)
+            for p in OSPendente.query.order_by(OSPendente.id).all():
+                ws_os.append([
+                    p.id, p.criado_em.strftime("%d/%m/%Y %H:%M") if p.criado_em else "",
+                    p.origem or "", p.nome_arquivo or "", p.status or "",
+                    p.campos_json or "{}", p.avisos_json or "[]",
+                ])
 
     buffer = io.BytesIO()
     wb.save(buffer)

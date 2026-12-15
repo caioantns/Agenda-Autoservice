@@ -35,6 +35,9 @@
     <a href="{{ url_for('agenda') }}" class="nav-item {{ 'ativo' if aba_ativa == 'agenda' else '' }}">
       <span class="nav-icone">📅</span><span>Agenda</span>
     </a>
+    <a href="{{ url_for('busca') }}" class="nav-item {{ 'ativo' if aba_ativa == 'busca' else '' }}">
+      <span class="nav-icone">🔎</span><span>Busca</span>
+    </a>
     <a href="{{ url_for('resumo') }}" class="nav-item {{ 'ativo' if aba_ativa == 'resumo' else '' }}">
       <span class="nav-icone">📊</span><span>Resumo</span>
     </a>

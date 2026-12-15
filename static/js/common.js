@@ -244,3 +244,108 @@ function obterEquipamentosInstalados(containerId) {
   });
   return codigos;
 }
+
+// --- Resumo do endereço para o cartão fechado: bairro e cidade ---
+// Endereços costumam vir como "Rua X, 123 - Bairro, Cidade - UF, 00000-000".
+function resumoEndereco(endereco) {
+  const texto = (endereco || "").replace(/\b\d{5}-?\d{3}\b/g, "").replace(/\s+/g, " ").trim();
+  if (!texto) return "";
+  const partes = texto.split(",").map((p) => p.trim()).filter(Boolean);
+  if (partes.length >= 2) {
+    const cidade = partes[partes.length - 1];
+    const antes = partes[partes.length - 2];
+    const bairro = antes.includes(" - ") ? antes.split(" - ").pop().trim() : "";
+    if (bairro && cidade) return `${bairro} · ${cidade}`;
+    return cidade;
+  }
+  return texto;
+}
+
+function linkMapa(endereco) {
+  return "https://www.google.com/maps/dir/?api=1&destination=" +
+    encodeURIComponent((endereco || "").trim()) + "&travelmode=driving";
+}
+function linkWaze(endereco) {
+  return "https://waze.com/ul?q=" + encodeURIComponent(endereco || "") + "&navigate=yes";
+}
+
+// --- WhatsApp com mensagem pronta ---
+function telefoneWhatsApp(telefone) {
+  let digitos = (telefone || "").replace(/\D/g, "");
+  if (!digitos) return "";
+  if (!digitos.startsWith("55")) digitos = "55" + digitos;
+  return digitos;
+}
+
+function primeiroNome(nome) {
+  return (nome || "").trim().split(/\s+/)[0] || "";
+}
+
+function apresentacaoTecnico(servico) {
+  const tecnico = primeiroNome(servico.tecnico);
+  return tecnico ? `Sou ${tecnico}, técnico da Autoservice` : "Sou técnico da Autoservice";
+}
+
+function quandoServico(servico) {
+  if (!servico.data) return "";
+  const hoje = new Date();
+  const fmt = (d) => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+  const amanha = new Date(hoje); amanha.setDate(hoje.getDate() + 1);
+  let dia = `no dia ${servico.data}`;
+  if (servico.data === fmt(hoje)) dia = "hoje";
+  else if (servico.data === fmt(amanha)) dia = "amanhã";
+  const periodo = { "Manhã": "no período da manhã", "Tarde": "no período da tarde", "Integral": "em período integral" }[servico.periodo];
+  return periodo ? `${dia}, ${periodo}` : dia;
+}
+
+function mensagensWhatsApp(servico) {
+  const nome = primeiroNome(servico.cliente_nome);
+  const saudacao = nome ? `Olá, ${nome}!` : "Olá!";
+  const tipo = (servico.tipo_servico || "serviço").toLowerCase();
+  const empresa = servico.empresa ? ` pela ${servico.empresa}` : "";
+  const veiculo = [servico.veiculo, servico.placa].filter(Boolean).join(" · ");
+  const confirmar = `${saudacao} Tudo bem? ${apresentacaoTecnico(servico)}. ` +
+    `Estou confirmando seu atendimento de ${tipo}${empresa} ${quandoServico(servico)}.` +
+    (servico.endereco ? ` O endereço é ${servico.endereco}, correto?` : "");
+  const aCaminho = `${saudacao} ${apresentacaoTecnico(servico)}. ` +
+    `Estou a caminho para o serviço de ${tipo}${veiculo ? ` do veículo ${veiculo}` : ""}. Chego em breve.`;
+  const cheguei = `${saudacao} ${apresentacaoTecnico(servico)}. ` +
+    `Já cheguei ao local para o serviço de ${tipo}. Pode me atender?`;
+  return [
+    { rotulo: "✅ Confirmar", texto: confirmar },
+    { rotulo: "🚗 A caminho", texto: aCaminho },
+    { rotulo: "📍 Cheguei", texto: cheguei },
+  ];
+}
+
+function linkWhatsApp(servico, mensagem) {
+  const numero = telefoneWhatsApp(servico.cliente_telefone);
+  if (!numero) return "";
+  return `https://wa.me/${numero}` + (mensagem ? `?text=${encodeURIComponent(mensagem)}` : "");
+}
+
+// Botões de mensagem pronta dentro de um container (some se não houver telefone).
+function montarBotoesWhatsApp(container, servico) {
+  container.innerHTML = "";
+  if (!telefoneWhatsApp(servico.cliente_telefone)) {
+    container.classList.add("escondido");
+    return;
+  }
+  container.classList.remove("escondido");
+  const titulo = document.createElement("span");
+  titulo.className = "whatsapp-titulo";
+  titulo.textContent = "💬 WhatsApp com mensagem pronta:";
+  container.appendChild(titulo);
+  const linha = document.createElement("div");
+  linha.className = "whatsapp-botoes";
+  mensagensWhatsApp(servico).forEach(({ rotulo, texto }) => {
+    const a = document.createElement("a");
+    a.className = "botao botao-whatsapp";
+    a.href = linkWhatsApp(servico, texto);
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.textContent = rotulo;
+    linha.appendChild(a);
+  });
+  container.appendChild(linha);
+}

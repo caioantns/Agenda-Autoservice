@@ -11,9 +11,11 @@ celular ou computador, com internet — sem depender de rede local.
   aba "Usuários"
 - Os dados ficam guardados num banco de dados no servidor (não mais num
   arquivo CSV na sua máquina)
-- Abas: Início (dashboard), Cadastro, Agenda (calendário + observações),
-  Resumo (faturamento por técnico/mês), Estoque e Usuários (essas duas
-  últimas só aparecem para quem tem perfil Admin)
+- Abas: Início (próximo serviço, serviços de hoje e busca rápida), Cadastro,
+  Agenda (calendário + observações), Busca (placa, cliente, telefone, nº da
+  OS ou equipamento), Resumo (faturamento por técnico/mês), Estoque e
+  Usuários (essas duas últimas só aparecem para quem tem perfil Admin)
+- WhatsApp do cliente com mensagem pronta (confirmar, a caminho, cheguei)
 - Trocar o status de um serviço (Agendado → Em andamento → Feito →
   Frustrado → Cancelado) direto na rua, pelo celular, em tempo real
 
@@ -58,13 +60,17 @@ O Railway é simples e tem um plano de baixo custo suficiente para este app
 6. O Railway te dá uma URL pública tipo `https://seu-app.up.railway.app`
    — essa é a URL que você acessa de qualquer lugar, inclusive do celular
 
-**Banco de dados:** por padrão o app usa SQLite (um arquivo simples). Isso
-funciona bem para o Railway, mas o armazenamento em disco de alguns planos
-gratuitos pode ser apagado a cada novo deploy. Se isso acontecer com você,
-me avise que eu troco a configuração para usar o banco Postgres que o
-próprio Railway oferece gratuitamente dentro do projeto (é só adicionar o
-serviço "Postgres" no mesmo projeto e mudar uma variável de ambiente,
-`DATABASE_URL`, que o `app.py` já está preparado para usar automaticamente).
+**Banco de dados (importante):** sem configuração, o app usa SQLite (um
+arquivo dentro da pasta do app). No Railway, esse arquivo pode ser apagado
+num deploy novo. Para os dados ficarem permanentes, adicione o serviço
+**Postgres** no mesmo projeto do Railway e ligue a variável `DATABASE_URL`
+do app ao Postgres (em Variables → Add Reference). O app já aceita a URL do
+Postgres automaticamente. Para conferir qual banco está em uso, entre como
+admin e veja o cartão **Banco de dados** na aba Resumo.
+
+**Backup:** na aba Resumo, o botão **Backup completo** baixa um Excel com
+serviços, equipamentos, listas, usuários (sem senhas) e OS novas. Baixe de
+vez em quando e guarde fora do Railway.
 
 ## 3. Alternativas ao Railway
 
@@ -105,7 +111,7 @@ Na aba **Cadastro**, o botão **Importar OS da empresa** lê o PDF da ordem de
 serviço e preenche o formulário (cliente, telefone, endereço, placa, veículo,
 nº da OS, data, período, empresa e observações) para conferência antes de salvar.
 
-- **SAT Company, CEABS e Zen Seguros**: lidos direto do texto do PDF, sem custo
+- **SAT Company, CEABS, Zen Seguros e Suhai**: lidos direto do texto do PDF, sem custo
   (arquivo `leitor_os.py`).
 - **Outros modelos de OS ou foto do papel**: usam a IA do Claude. Para ativar,
   crie uma chave em https://console.anthropic.com e adicione no Railway, em

@@ -44,8 +44,15 @@
   📤 Exportar resumo do mês para Excel
 </a>
 <a href="/api/servicos/exportar" class="botao botao-bloco" style="text-decoration:none; display:block; text-align:center; margin-top: 8px;">
-  💾 Backup completo (todos os serviços)
+  💾 Backup completo (serviços, estoque, listas e OS novas)
 </a>
+
+{% if session.get('role') == 'admin' %}
+<div class="cartao saude-banco" style="margin-top: 14px;">
+  <strong>🗄️ Banco de dados</strong>
+  <p id="saude-banco-texto" style="margin:6px 0 0;">Conferindo…</p>
+</div>
+{% endif %}
 
 {% if session.get('role') == 'admin' %}
 <div class="cartao" style="margin-top: 14px;">

@@ -39,7 +39,8 @@
   <div id="lista-servicos-dia" class="lista-servicos"></div>
 </div>
 
-<!-- Painel de detalhes de um serviço selecionado -->
+<!-- Painel de detalhes: o JS move este painel para dentro do item clicado
+     (acordeão) e o traz de volta para cá quando ele fecha. -->
 <div id="painel-detalhe" class="cartao escondido">
   <div class="detalhe-cabecalho">
     <span id="detalhe-status-chip" class="chip-status"></span>
@@ -52,6 +53,9 @@
     <a id="link-google-maps" class="botao botao-mapa" target="_blank" rel="noopener">🗺️ Google Maps</a>
     <a id="link-waze" class="botao botao-mapa" target="_blank" rel="noopener">🚗 Waze</a>
   </div>
+
+  <!-- Mensagens prontas de WhatsApp: só aparecem se houver telefone -->
+  <div id="whatsapp-mensagens" class="whatsapp-mensagens escondido"></div>
 
   <div class="mudar-status">
     <label>Mudar status rápido:</label>

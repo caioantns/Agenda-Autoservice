@@ -64,3 +64,17 @@ async function importarBackup() {
 }
 
 carregarResumo();
+
+// Cartão do admin: qual banco está em uso e se ele é permanente.
+(async function conferirBanco() {
+  const elemento = document.getElementById("saude-banco-texto");
+  if (!elemento) return;
+  try {
+    const dados = await apiGet("/api/saude");
+    elemento.innerHTML =
+      `<strong>${escaparHtml(dados.banco)}</strong> · ` +
+      `<span class="${dados.persistente_provavel ? "" : "aviso-banco"}">${escaparHtml(dados.aviso)}</span>`;
+  } catch (e) {
+    elemento.textContent = "Não consegui conferir o banco agora.";
+  }
+})();

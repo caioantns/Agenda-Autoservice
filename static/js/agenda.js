@@ -101,6 +101,9 @@ async function carregarServicosDoDia() {
   servicosDoDiaCache = servicos;
 
   const lista = document.getElementById("lista-servicos-dia");
+  // O painel de detalhes mora dentro do item aberto (acordeão); antes de
+  // reconstruir a lista, ele volta para o lugar de origem para não ser apagado.
+  recolherPainelDetalhe();
   lista.innerHTML = "";
 
   if (servicos.length === 0) {
@@ -110,18 +113,39 @@ async function carregarServicosDoDia() {
   }
 
   servicos.forEach((s) => {
+    // Cada serviço é um acordeão: o cabeçalho (item) e, quando aberto, o
+    // painel de detalhes logo abaixo dele, empurrando os demais para baixo.
+    const acordeao = document.createElement("div");
+    acordeao.className = "servico-acordeao";
+    acordeao.dataset.servicoId = s.id;
+
     const item = document.createElement("div");
     item.className = "item-servico";
+    item.setAttribute("role", "button");
+    item.setAttribute("tabindex", "0");
+    item.setAttribute("aria-expanded", "false");
+    const linhaCliente = [s.cliente_nome, s.placa, s.veiculo].filter(Boolean).join(" · ");
+    const linhaLocal = [s.empresa, resumoEndereco(s.endereco), s.tecnico || "sem técnico"].filter(Boolean).join(" · ");
     item.innerHTML = `
       <div class="item-servico-info">
         <span class="item-servico-titulo">${escaparHtml(s.periodo || "—")} · ${escaparHtml(s.tipo_servico)}</span>
-        <span class="item-servico-sub">${escaparHtml(s.empresa)}${s.cliente_nome ? " · " + escaparHtml(s.cliente_nome) : ""}${s.endereco ? " · " + escaparHtml(s.endereco) : ""} · ${escaparHtml(s.tecnico || "sem técnico")}</span>
+        ${linhaCliente ? `<span class="item-servico-sub item-servico-cliente">${escaparHtml(linhaCliente)}</span>` : ""}
+        <span class="item-servico-sub">${escaparHtml(linhaLocal)}</span>
       </div>
       <div class="item-servico-lado">
-        <span class="chip-status ${STATUS_CLASSES[s.status]}">${escaparHtml(s.status)}</span>
+        <div class="item-servico-topo-lado">
+          <span class="chip-status ${STATUS_CLASSES[s.status]}">${escaparHtml(s.status)}</span>
+          <span class="item-servico-seta" aria-hidden="true">⌄</span>
+        </div>
       </div>
     `;
-    item.onclick = () => mostrarDetalhe(s.id);
+    item.onclick = () => alternarDetalhe(s.id);
+    item.onkeydown = (evento) => {
+      if ((evento.key === "Enter" || evento.key === " ") && !evento.target.closest("a")) {
+        evento.preventDefault();
+        alternarDetalhe(s.id);
+      }
+    };
 
     // Atalhos rápidos de navegação direto na lista (só se tiver endereço).
     if ((s.endereco || "").trim()) {
@@ -132,7 +156,8 @@ async function carregarServicosDoDia() {
       item.querySelector(".item-servico-lado").appendChild(atalhos);
     }
 
-    lista.appendChild(item);
+    acordeao.appendChild(item);
+    lista.appendChild(acordeao);
   });
 
   // Mantém o detalhe aberto se o serviço selecionado ainda estiver na lista.
@@ -159,7 +184,33 @@ const CAMPOS_DETALHE = [
   ["Equipamento Retirado", "equipamento_retirado_codigo"], ["Equipamento(s) Instalado(s)", "equipamento_instalado_codigos"],
 ];
 
-function mostrarDetalhe(id) {
+// O painel de detalhes é um só: ele se move para dentro do item clicado
+// (acordeão) e volta para o lugar de origem quando fecha ou a lista recarrega.
+const painelDetalhe = document.getElementById("painel-detalhe");
+const painelDetalheCasa = painelDetalhe.parentNode;
+const painelDetalheProximo = painelDetalhe.nextSibling;
+
+function recolherPainelDetalhe() {
+  painelDetalhe.classList.add("escondido");
+  document.querySelectorAll(".servico-acordeao.aberto").forEach((acordeao) => {
+    acordeao.classList.remove("aberto");
+    acordeao.querySelector(".item-servico").setAttribute("aria-expanded", "false");
+  });
+  if (painelDetalhe.parentNode !== painelDetalheCasa) {
+    painelDetalheCasa.insertBefore(painelDetalhe, painelDetalheProximo);
+  }
+}
+
+function alternarDetalhe(id) {
+  // Clicar de novo na OS aberta minimiza; clicar em outra abre aquela.
+  if (servicoSelecionadoId === id && !painelDetalhe.classList.contains("escondido")) {
+    fecharDetalhe();
+  } else {
+    mostrarDetalhe(id, { rolar: true });
+  }
+}
+
+function mostrarDetalhe(id, opcoes = {}) {
   const servico = servicosDoDiaCache.find((s) => s.id === id);
   if (!servico) return;
 
@@ -198,6 +249,7 @@ function mostrarDetalhe(id) {
   });
 
   atualizarNavegacaoEndereco(servico.endereco);
+  montarBotoesWhatsApp(document.getElementById("whatsapp-mensagens"), servico);
 
   document.getElementById("detalhe-observacoes").value = servico.observacoes || "";
 
@@ -212,7 +264,31 @@ function mostrarDetalhe(id) {
     botoesStatus.appendChild(btn);
   });
 
-  document.getElementById("painel-detalhe").classList.remove("escondido");
+  // Abre dentro do próprio item (acordeão): as demais OS só descem.
+  const acordeao = document.querySelector(`.servico-acordeao[data-servico-id="${id}"]`);
+  document.querySelectorAll(".servico-acordeao.aberto").forEach((outro) => {
+    if (outro !== acordeao) {
+      outro.classList.remove("aberto");
+      outro.querySelector(".item-servico").setAttribute("aria-expanded", "false");
+    }
+  });
+  if (acordeao) {
+    acordeao.appendChild(painelDetalhe);
+    acordeao.classList.add("aberto");
+    acordeao.querySelector(".item-servico").setAttribute("aria-expanded", "true");
+  }
+  painelDetalhe.classList.remove("escondido");
+
+  // Se o detalhe abriu abaixo da parte visível da tela, rola só o suficiente
+  // para o cabeçalho da OS ficar no topo (sem esconder atrás da barra fixa).
+  if (opcoes.rolar && acordeao) {
+    requestAnimationFrame(() => {
+      const retangulo = acordeao.getBoundingClientRect();
+      if (retangulo.bottom > window.innerHeight - 84 && retangulo.top > 76) {
+        acordeao.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+  }
 }
 
 // --- Navegação até o endereço do serviço ---
@@ -274,7 +350,7 @@ function preencherContatoTelefone(dd, telefone) {
 
 function fecharDetalhe() {
   servicoSelecionadoId = null;
-  document.getElementById("painel-detalhe").classList.add("escondido");
+  recolherPainelDetalhe();
 }
 
 async function mudarStatusRapido(id, novoStatus) {
@@ -534,6 +610,18 @@ async function excluirServico() {
 
 // --- Inicialização ---
 (async function iniciar() {
+  // Vindo da busca ou do Início: /agenda?data=dd-mm-aaaa&servico=ID abre
+  // direto no dia e já expande o serviço.
+  const parametros = new URLSearchParams(window.location.search);
+  const dataParam = parametros.get("data") || "";
+  const partes = dataParam.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  if (partes) {
+    diaSelecionado = Number(partes[1]);
+    mesAtual = Number(partes[2]);
+    anoAtual = Number(partes[3]);
+  }
+  const servicoParam = Number(parametros.get("servico"));
+  if (servicoParam) servicoSelecionadoId = servicoParam;
   await carregarProximos7Dias();
   await desenharCalendario();
   await carregarServicosDoDia();

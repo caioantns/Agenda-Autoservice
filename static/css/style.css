@@ -218,15 +218,31 @@ body {
   width: 5px; height: 5px; border-radius: 50%; background: currentColor; margin-top: 2px;
 }
 
-/* --- Lista de serviços do dia --- */
+/* --- Lista de serviços do dia (acordeão: o detalhe abre dentro do item) --- */
 .lista-servicos { display: flex; flex-direction: column; gap: 8px; }
+.servico-acordeao {
+  border: 1px solid var(--cor-borda); border-radius: 10px; overflow: hidden;
+  background: white; scroll-margin-top: 76px; /* não esconde atrás da barra fixa */
+}
+.servico-acordeao.aberto {
+  border-color: var(--cor-primaria);
+  box-shadow: 0 2px 10px rgba(31, 56, 100, 0.14);
+}
 .item-servico {
   display: flex; justify-content: space-between; align-items: center;
-  border: 1px solid var(--cor-borda); border-radius: 10px; padding: 10px 12px; cursor: pointer;
+  padding: 10px 12px; cursor: pointer;
 }
 .item-servico:active { background: var(--cor-primaria-clara); }
+.item-servico:focus-visible { outline: 2px solid var(--cor-primaria); outline-offset: -2px; }
+.servico-acordeao.aberto .item-servico { background: var(--cor-primaria-clara); }
 .item-servico-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .item-servico-lado { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; margin-left: 10px; }
+.item-servico-topo-lado { display: flex; align-items: center; gap: 6px; }
+.item-servico-seta {
+  color: var(--cor-primaria); font-weight: 800; line-height: 1;
+  transition: transform 0.2s ease;
+}
+.servico-acordeao.aberto .item-servico-seta { transform: rotate(180deg); }
 .atalhos-mapa { display: flex; gap: 6px; }
 .atalho-mapa {
   display: inline-flex; align-items: center; justify-content: center;
@@ -249,7 +265,20 @@ body {
 .chip-status.cancelado { background: var(--status-cancelado); color: var(--status-cancelado-txt); }
 .chip-status.frustrado { background: var(--status-frustrado); color: var(--status-frustrado-txt); }
 
-/* --- Painel de detalhes --- */
+/* --- Painel de detalhes (dentro do item aberto do acordeão) --- */
+#painel-detalhe {
+  margin: 0; border: 0; border-top: 1px solid var(--cor-borda); border-radius: 0;
+  padding: 14px 12px; background: #FBFCFE;
+}
+#painel-detalhe:not(.escondido) { animation: detalhe-abrir 0.22s ease; }
+@keyframes detalhe-abrir {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #painel-detalhe:not(.escondido) { animation: none; }
+  .item-servico-seta { transition: none; }
+}
 .detalhe-cabecalho { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 .lista-detalhes { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; margin: 0 0 14px; }
 .lista-detalhes dt { font-weight: 600; color: #55607A; font-size: 0.82rem; }
@@ -520,3 +549,40 @@ body {
 }
 .caixa-resultados li { overflow-wrap: anywhere; }
 .cartao-os-nova .acoes-detalhe .botao-mandar-agenda { flex: 1 1 100%; }
+
+/* --- Busca geral, próximo serviço e WhatsApp com mensagem pronta --- */
+.linha-busca { display: flex; gap: 8px; }
+.linha-busca input { flex: 1; min-width: 0; }
+.busca-rapida label { display: block; font-weight: 700; margin-bottom: 8px; }
+.busca-status { color: #55607A; font-size: 0.88rem; margin: 12px 2px; }
+.lista-resultados-busca { display: flex; flex-direction: column; gap: 12px; }
+.resultado-busca-topo {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.resultado-busca-titulo { font-weight: 700; }
+.resultado-busca-linha { margin: 4px 0; font-size: 0.9rem; color: #374151; overflow-wrap: anywhere; }
+.resultado-busca-acoes { flex-wrap: wrap; }
+.resultado-busca-acoes .botao { text-align: center; text-decoration: none; }
+.proximo-servico { border-left: 5px solid var(--cor-sucesso, #1F8A70); }
+.proximo-rotulo { font-weight: 700; color: var(--cor-primaria-escura); }
+.proximo-titulo { font-size: 1.15rem; font-weight: 700; margin: 8px 0 2px; }
+.lista-hoje h3 { margin-top: 0; }
+.linha-hoje {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  padding: 10px 0; border-top: 1px solid var(--cor-borda);
+  text-decoration: none; color: var(--cor-texto);
+}
+.linha-hoje-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.linha-hoje-titulo { font-weight: 700; font-size: 0.95rem; }
+.linha-hoje-sub { font-size: 0.82rem; color: #6B7280; overflow-wrap: anywhere; }
+.whatsapp-mensagens { margin: 12px 0; }
+.whatsapp-mensagens.escondido { display: none; }
+.whatsapp-titulo { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; }
+.whatsapp-botoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.botao-whatsapp {
+  flex: 1 1 30%; text-align: center; text-decoration: none;
+  background: #E7F8EE; border-color: #25D366; color: #128C4B; font-weight: 600;
+}
+.item-servico-cliente { font-weight: 600; color: #374151; }
+.saude-banco { font-size: 0.88rem; }
+.saude-banco .aviso-banco { color: #B91C1C; font-weight: 700; }

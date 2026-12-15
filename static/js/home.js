@@ -70,15 +70,120 @@ function CardAcesso({ card, indice, contador }) {
   );
 }
 
+function linkAgenda(s) {
+  return `/agenda?data=${encodeURIComponent((s.data || "").replaceAll("/", "-"))}&servico=${s.id}`;
+}
+
+function BuscaRapida() {
+  const [termo, setTermo] = useState("");
+  return h("form", {
+    className: "cartao busca-rapida",
+    onSubmit: (e) => {
+      e.preventDefault();
+      if (termo.trim()) window.location.href = `/busca?q=${encodeURIComponent(termo.trim())}`;
+    },
+  },
+    h("label", { htmlFor: "busca-rapida-campo" }, "🔎 Buscar por placa, cliente, OS ou equipamento"),
+    h("div", { className: "linha-busca" },
+      h("input", {
+        id: "busca-rapida-campo", type: "search", value: termo,
+        placeholder: "Ex.: ABC1D23 ou nome do cliente", autoComplete: "off",
+        onChange: (e) => setTermo(e.target.value),
+      }),
+      h("button", { type: "submit", className: "botao botao-primario" }, "Buscar"),
+    ),
+  );
+}
+
+function ProximoServico({ servico, recarregar }) {
+  if (!servico) {
+    return h("div", { className: "cartao proximo-servico vazio" },
+      h("span", { className: "proximo-rotulo" }, "⏭ Próximo serviço"),
+      h("p", null, "Nenhum serviço aberto na agenda. 🎉"),
+    );
+  }
+  const hojeBR = new Date().toLocaleDateString("pt-BR");
+  const quando = servico.data === hojeBR ? "hoje" : servico.data;
+  const mudarStatus = async (novoStatus) => {
+    const resultado = await apiEnviar(`/api/servicos/${servico.id}/status`, "PATCH", { status: novoStatus });
+    if (!resultado.ok) {
+      mostrarToast(resultado.dados.erro || "Não consegui mudar o status. Abra na agenda para conferir.", "erro");
+      return;
+    }
+    mostrarToast(`Status: ${novoStatus} ✓`);
+    recarregar();
+  };
+  return h("div", { className: "cartao proximo-servico" },
+    h("div", { className: "resultado-busca-topo" },
+      h("span", { className: "proximo-rotulo" }, `⏭ Próximo serviço · ${quando} · ${servico.periodo || "—"}`),
+      h("span", { className: `chip-status ${STATUS_CLASSES[servico.status] || ""}` }, servico.status),
+    ),
+    h("p", { className: "proximo-titulo" }, servico.cliente_nome || servico.tipo_servico),
+    h("p", { className: "resultado-busca-linha" },
+      [servico.tipo_servico, servico.placa, servico.veiculo].filter(Boolean).join(" · ")),
+    h("p", { className: "resultado-busca-linha" },
+      [servico.empresa, servico.tecnico || "sem técnico"].filter(Boolean).join(" · ")),
+    servico.endereco && h("p", { className: "resultado-busca-linha" }, `📍 ${servico.endereco}`),
+    telefoneWhatsApp(servico.cliente_telefone) && h("div", { className: "whatsapp-mensagens" },
+      h("span", { className: "whatsapp-titulo" }, "💬 WhatsApp com mensagem pronta:"),
+      h("div", { className: "whatsapp-botoes" },
+        mensagensWhatsApp(servico).map(({ rotulo, texto }) =>
+          h("a", {
+            key: rotulo, className: "botao botao-whatsapp", target: "_blank", rel: "noopener",
+            href: linkWhatsApp(servico, texto),
+          }, rotulo)),
+      ),
+    ),
+    h("div", { className: "acoes-detalhe resultado-busca-acoes" },
+      servico.endereco && h("a", {
+        className: "botao", target: "_blank", rel: "noopener", href: linkMapa(servico.endereco),
+      }, "🗺️ Maps"),
+      servico.endereco && h("a", {
+        className: "botao", target: "_blank", rel: "noopener", href: linkWaze(servico.endereco),
+      }, "🚗 Waze"),
+      servico.status === "Agendado" && h("button", {
+        type: "button", className: "botao", onClick: () => mudarStatus("Em andamento"),
+      }, "▶ Em andamento"),
+      h("button", {
+        type: "button", className: "botao botao-primario", onClick: () => mudarStatus("Feito"),
+      }, "✓ Feito"),
+      h("a", { className: "botao", href: linkAgenda(servico) }, "📅 Abrir"),
+    ),
+  );
+}
+
+function ListaHoje({ lista, proximoId }) {
+  const demais = (lista || []).filter((s) => s.id !== proximoId);
+  if (!demais.length) return null;
+  return h("div", { className: "cartao lista-hoje" },
+    h("h3", null, "🗓 Demais serviços de hoje"),
+    demais.map((s) => h("a", { key: s.id, className: "linha-hoje", href: linkAgenda(s) },
+      h("span", { className: "linha-hoje-info" },
+        h("span", { className: "linha-hoje-titulo" }, `${s.periodo || "—"} · ${s.tipo_servico}`),
+        h("span", { className: "linha-hoje-sub" },
+          [s.cliente_nome, s.placa, s.veiculo].filter(Boolean).join(" · ") ||
+          [s.empresa, resumoEndereco(s.endereco)].filter(Boolean).join(" · ")),
+        h("span", { className: "linha-hoje-sub" },
+          [s.empresa, resumoEndereco(s.endereco), s.tecnico || "sem técnico"].filter(Boolean).join(" · ")),
+      ),
+      h("span", { className: `chip-status ${STATUS_CLASSES[s.status] || ""}` }, s.status),
+    )),
+  );
+}
+
 function HomeApp() {
   const [stats, setStats] = useState(null);
   const [montado, setMontado] = useState(false);
 
-  useEffect(() => {
+  const recarregar = () => {
     fetch("/api/home/stats")
       .then((r) => r.json())
       .then(setStats)
       .catch(() => setStats({}));
+  };
+
+  useEffect(() => {
+    recarregar();
     // Pequeno atraso para disparar a animação de entrada dos cards.
     const t = setTimeout(() => setMontado(true), 30);
     return () => clearTimeout(t);
@@ -97,6 +202,12 @@ function HomeApp() {
       window.APP_ROLE === "admin" && h(StatChip, { icone: "🏢", valor: carregando ? "" : stats.total_empresas, label: "Empresas", carregando }),
       window.APP_ROLE === "admin" && h(StatChip, { icone: "📦", valor: carregando ? "" : stats.equipamentos_fora_do_estoque, label: "Fora do estoque", carregando }),
     ),
+    h(BuscaRapida),
+    !carregando && h(ProximoServico, { servico: stats.proximo_servico, recarregar }),
+    !carregando && h(ListaHoje, {
+      lista: stats.lista_hoje,
+      proximoId: stats.proximo_servico ? stats.proximo_servico.id : null,
+    }),
     h("div", { className: `home-cards ${montado ? "home-cards-visivel" : ""}` },
       CARDS.map((card, i) => h(CardAcesso, {
         key: card.id, card, indice: i,
