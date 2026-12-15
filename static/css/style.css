@@ -563,13 +563,11 @@ body {
 .resultado-busca-linha { margin: 4px 0; font-size: 0.9rem; color: #374151; overflow-wrap: anywhere; }
 .resultado-busca-acoes { flex-wrap: wrap; }
 .resultado-busca-acoes .botao { text-align: center; text-decoration: none; }
-.proximo-servico { border-left: 5px solid var(--cor-sucesso, #1F8A70); }
-.proximo-rotulo { font-weight: 700; color: var(--cor-primaria-escura); }
-.proximo-titulo { font-size: 1.15rem; font-weight: 700; margin: 8px 0 2px; }
-.lista-hoje h3 { margin-top: 0; }
+.lista-hoje { padding: 12px 16px; }
+.lista-hoje h3 { margin: 0 0 4px; font-size: 1rem; }
 .linha-hoje {
   display: flex; justify-content: space-between; align-items: center; gap: 10px;
-  padding: 10px 0; border-top: 1px solid var(--cor-borda);
+  padding: 8px 0; border-top: 1px solid var(--cor-borda);
   text-decoration: none; color: var(--cor-texto);
 }
 .linha-hoje-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }

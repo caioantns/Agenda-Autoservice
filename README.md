@@ -11,7 +11,8 @@ celular ou computador, com internet — sem depender de rede local.
   aba "Usuários"
 - Os dados ficam guardados num banco de dados no servidor (não mais num
   arquivo CSV na sua máquina)
-- Abas: Início (próximo serviço, serviços de hoje e busca rápida), Cadastro,
+- Abas: Início (busca rápida e, para o técnico, os serviços de hoje em lista
+  compacta), Cadastro,
   Agenda (calendário + observações), Busca (placa, cliente, telefone, nº da
   OS ou equipamento), Resumo (faturamento por técnico/mês), Estoque e
   Usuários (essas duas últimas só aparecem para quem tem perfil Admin)

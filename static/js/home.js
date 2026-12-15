@@ -95,79 +95,27 @@ function BuscaRapida() {
   );
 }
 
-function ProximoServico({ servico, recarregar }) {
-  if (!servico) {
-    return h("div", { className: "cartao proximo-servico vazio" },
-      h("span", { className: "proximo-rotulo" }, "⏭ Próximo serviço"),
-      h("p", null, "Nenhum serviço aberto na agenda. 🎉"),
-    );
-  }
-  const hojeBR = new Date().toLocaleDateString("pt-BR");
-  const quando = servico.data === hojeBR ? "hoje" : servico.data;
-  const mudarStatus = async (novoStatus) => {
-    const resultado = await apiEnviar(`/api/servicos/${servico.id}/status`, "PATCH", { status: novoStatus });
-    if (!resultado.ok) {
-      mostrarToast(resultado.dados.erro || "Não consegui mudar o status. Abra na agenda para conferir.", "erro");
-      return;
-    }
-    mostrarToast(`Status: ${novoStatus} ✓`);
-    recarregar();
-  };
-  return h("div", { className: "cartao proximo-servico" },
-    h("div", { className: "resultado-busca-topo" },
-      h("span", { className: "proximo-rotulo" }, `⏭ Próximo serviço · ${quando} · ${servico.periodo || "—"}`),
-      h("span", { className: `chip-status ${STATUS_CLASSES[servico.status] || ""}` }, servico.status),
-    ),
-    h("p", { className: "proximo-titulo" }, servico.cliente_nome || servico.tipo_servico),
-    h("p", { className: "resultado-busca-linha" },
-      [servico.tipo_servico, servico.placa, servico.veiculo].filter(Boolean).join(" · ")),
-    h("p", { className: "resultado-busca-linha" },
-      [servico.empresa, servico.tecnico || "sem técnico"].filter(Boolean).join(" · ")),
-    servico.endereco && h("p", { className: "resultado-busca-linha" }, `📍 ${servico.endereco}`),
-    telefoneWhatsApp(servico.cliente_telefone) && h("div", { className: "whatsapp-mensagens" },
-      h("span", { className: "whatsapp-titulo" }, "💬 WhatsApp com mensagem pronta:"),
-      h("div", { className: "whatsapp-botoes" },
-        mensagensWhatsApp(servico).map(({ rotulo, texto }) =>
-          h("a", {
-            key: rotulo, className: "botao botao-whatsapp", target: "_blank", rel: "noopener",
-            href: linkWhatsApp(servico, texto),
-          }, rotulo)),
-      ),
-    ),
-    h("div", { className: "acoes-detalhe resultado-busca-acoes" },
-      servico.endereco && h("a", {
-        className: "botao", target: "_blank", rel: "noopener", href: linkMapa(servico.endereco),
-      }, "🗺️ Maps"),
-      servico.endereco && h("a", {
-        className: "botao", target: "_blank", rel: "noopener", href: linkWaze(servico.endereco),
-      }, "🚗 Waze"),
-      servico.status === "Agendado" && h("button", {
-        type: "button", className: "botao", onClick: () => mudarStatus("Em andamento"),
-      }, "▶ Em andamento"),
-      h("button", {
-        type: "button", className: "botao botao-primario", onClick: () => mudarStatus("Feito"),
-      }, "✓ Feito"),
-      h("a", { className: "botao", href: linkAgenda(servico) }, "📅 Abrir"),
-    ),
-  );
-}
-
-function ListaHoje({ lista, proximoId }) {
-  const demais = (lista || []).filter((s) => s.id !== proximoId);
-  if (!demais.length) return null;
+// Serviços de hoje em lista compacta, só para o perfil técnico: como os
+// serviços são por período (sem horário fixo), não há um "próximo" certo
+// para destacar — o técnico escolhe a ordem na rua. Para o admin (quem
+// organiza no escritório), a lista não aparece no Início.
+function ListaHoje({ lista }) {
+  const servicos = lista || [];
   return h("div", { className: "cartao lista-hoje" },
-    h("h3", null, "🗓 Demais serviços de hoje"),
-    demais.map((s) => h("a", { key: s.id, className: "linha-hoje", href: linkAgenda(s) },
-      h("span", { className: "linha-hoje-info" },
-        h("span", { className: "linha-hoje-titulo" }, `${s.periodo || "—"} · ${s.tipo_servico}`),
-        h("span", { className: "linha-hoje-sub" },
-          [s.cliente_nome, s.placa, s.veiculo].filter(Boolean).join(" · ") ||
-          [s.empresa, resumoEndereco(s.endereco)].filter(Boolean).join(" · ")),
-        h("span", { className: "linha-hoje-sub" },
-          [s.empresa, resumoEndereco(s.endereco), s.tecnico || "sem técnico"].filter(Boolean).join(" · ")),
-      ),
-      h("span", { className: `chip-status ${STATUS_CLASSES[s.status] || ""}` }, s.status),
-    )),
+    h("h3", null, `🗓 Serviços de hoje${servicos.length ? ` (${servicos.length})` : ""}`),
+    servicos.length === 0
+      ? h("p", { className: "linha-hoje-sub" }, "Nenhum serviço para hoje.")
+      : servicos.map((s) => h("a", { key: s.id, className: "linha-hoje", href: linkAgenda(s) },
+          h("span", { className: "linha-hoje-info" },
+            h("span", { className: "linha-hoje-titulo" }, `${s.periodo || "—"} · ${s.tipo_servico}`),
+            h("span", { className: "linha-hoje-sub" },
+              [s.cliente_nome, s.placa, s.veiculo].filter(Boolean).join(" · ") ||
+              [s.empresa, resumoEndereco(s.endereco)].filter(Boolean).join(" · ")),
+            h("span", { className: "linha-hoje-sub" },
+              [s.empresa, resumoEndereco(s.endereco)].filter(Boolean).join(" · ")),
+          ),
+          h("span", { className: `chip-status ${STATUS_CLASSES[s.status] || ""}` }, s.status),
+        )),
   );
 }
 
@@ -203,11 +151,7 @@ function HomeApp() {
       window.APP_ROLE === "admin" && h(StatChip, { icone: "📦", valor: carregando ? "" : stats.equipamentos_fora_do_estoque, label: "Fora do estoque", carregando }),
     ),
     h(BuscaRapida),
-    !carregando && h(ProximoServico, { servico: stats.proximo_servico, recarregar }),
-    !carregando && h(ListaHoje, {
-      lista: stats.lista_hoje,
-      proximoId: stats.proximo_servico ? stats.proximo_servico.id : null,
-    }),
+    !carregando && window.APP_ROLE !== "admin" && h(ListaHoje, { lista: stats.lista_hoje }),
     h("div", { className: `home-cards ${montado ? "home-cards-visivel" : ""}` },
       CARDS.map((card, i) => h(CardAcesso, {
         key: card.id, card, indice: i,
