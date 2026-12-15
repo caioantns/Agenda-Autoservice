@@ -2,7 +2,7 @@
 {% block titulo %}Estoque - Agenda Autoservice{% endblock %}
 
 {% block conteudo %}
-<h2 class="titulo-pagina">📦 Estoque de equipamentos</h2>
+<h2 class="titulo-pagina">Estoque de equipamentos</h2>
 
 <div class="cartao">
   <div class="campo">
@@ -17,7 +17,7 @@
 </div>
 
 <a href="{{ url_for('meu_estoque_pagina') }}" class="botao botao-bloco link-estoque-tecnicos">
-  👷 Estoque dos técnicos
+   Estoque dos técnicos
 </a>
 
 <div id="sem-empresa" class="cartao">
@@ -30,13 +30,13 @@
       Todos <span class="subaba-contador" id="contador-todos"></span>
     </button>
     <button type="button" class="subaba-item" data-filtro="Disponível" onclick="mudarFiltroEstoque('Disponível')">
-      🟢 Disponível <span class="subaba-contador" id="contador-disponivel"></span>
+      <span class="ponto ponto-verde"></span>Disponível <span class="subaba-contador" id="contador-disponivel"></span>
     </button>
     <button type="button" class="subaba-item" data-filtro="Com técnico" onclick="mudarFiltroEstoque('Com técnico')">
-      🔵 Com técnico <span class="subaba-contador" id="contador-com-tecnico"></span>
+      <span class="ponto ponto-azul"></span>Com técnico <span class="subaba-contador" id="contador-com-tecnico"></span>
     </button>
     <button type="button" class="subaba-item" data-filtro="Utilizado" onclick="mudarFiltroEstoque('Utilizado')">
-      🟡 Utilizado <span class="subaba-contador" id="contador-utilizado"></span>
+      <span class="ponto ponto-ambar"></span>Utilizado <span class="subaba-contador" id="contador-utilizado"></span>
     </button>
     <button type="button" class="subaba-item" data-filtro="Indisponível" onclick="mudarFiltroEstoque('Indisponível')">
       ⚫ Indisponível <span class="subaba-contador" id="contador-indisponivel"></span>
@@ -63,8 +63,8 @@
       <input type="text" id="eq-codigo" placeholder="Ex: número de série ou patrimônio">
     </div>
     <div class="acoes-formulario">
-      <button type="button" class="botao botao-primario botao-bloco" onclick="salvarEquipamento()">💾 Salvar</button>
-      <button type="button" id="btn-excluir-equipamento" class="botao botao-perigo botao-bloco escondido" onclick="excluirEquipamentoAtual()">🗑 Excluir equipamento</button>
+      <button type="button" class="botao botao-primario botao-bloco" onclick="salvarEquipamento()">Salvar</button>
+      <button type="button" id="btn-excluir-equipamento" class="botao botao-perigo botao-bloco escondido" onclick="excluirEquipamentoAtual()">Excluir equipamento</button>
       <button type="button" class="botao botao-bloco" onclick="fecharModalEquipamento()">Cancelar</button>
     </div>
   </div>

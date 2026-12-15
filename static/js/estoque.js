@@ -65,7 +65,7 @@ function desenharListaEquipamentos() {
   if (itensFiltrados.length === 0) {
     const mensagem = equipamentosCache.length === 0
       ? "Nenhum equipamento cadastrado para essa empresa ainda."
-      : `Nenhum equipamento "${filtroEstoqueAtual}" no momento.`;
+      : `Nenhum equipamento "${filtroEstoqueAtual}"no momento.`;
     lista.innerHTML = `<p class="vazio-lista">${mensagem}</p>`;
     return;
   }
@@ -98,7 +98,7 @@ function desenharListaEquipamentos() {
       <div class="item-equipamento-info">
         <span class="item-equipamento-nome">${escaparHtml(item.codigo)}</span>
         <span class="item-equipamento-obs">${item.modelo ? `Modelo: ${escaparHtml(item.modelo)}` : "Modelo não informado"}</span>
-        ${item.tecnico ? `<span class="item-equipamento-tecnico">👷 Com ${escaparHtml(item.tecnico)}${item.retirado_em ? ` desde ${escaparHtml(item.retirado_em)}` : ""}</span>` : ""}
+        ${item.tecnico ? `<span class="item-equipamento-tecnico"> Com ${escaparHtml(item.tecnico)}${item.retirado_em ? `desde ${escaparHtml(item.retirado_em)}` : ""}</span>` : ""}
         ${infoOS}
       </div>
       <span class="chip-status ${CLASSE_CHIP_POR_STATUS[status] || "agendado"}">${status}</span>
@@ -110,7 +110,7 @@ function desenharListaEquipamentos() {
     ["Disponível", "Utilizado", "Indisponível"].forEach((opcao) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "botao-status-opcao" + (opcao === status ? " ativo" : "");
+      btn.className = "botao-status-opcao" + (opcao === status ? "ativo" : "");
       btn.textContent = opcao;
       btn.onclick = () => mudarStatusEquipamento(item.id, opcao);
       botoesStatus.appendChild(btn);
@@ -127,7 +127,7 @@ async function mudarStatusEquipamento(id, novoStatus) {
     mostrarToast(resultado.dados.erro || "Erro ao mudar status.", "erro");
     return;
   }
-  mostrarToast(`✅ Status alterado para "${novoStatus}"`);
+  mostrarToast(`Status alterado para "${novoStatus}"`);
   const idx = equipamentosCache.findIndex((e) => e.id === id);
   // O servidor limpa o técnico quando o equipamento volta ao estoque.
   if (idx >= 0) Object.assign(equipamentosCache[idx], resultado.dados.item);
@@ -180,7 +180,7 @@ async function salvarEquipamento() {
     return;
   }
 
-  mostrarToast(equipamentoEditandoId ? "✅ Equipamento atualizado!" : "✅ Equipamento adicionado!");
+  mostrarToast(equipamentoEditandoId ? "Equipamento atualizado!" : "Equipamento adicionado!");
   fecharModalEquipamento();
   await carregarEstoque();
 }
@@ -194,7 +194,7 @@ async function excluirEquipamentoAtual() {
     mostrarToast("Erro ao excluir.", "erro");
     return;
   }
-  mostrarToast("🗑 Equipamento excluído.");
+  mostrarToast("Equipamento excluído.");
   fecharModalEquipamento();
   equipamentosCache = equipamentosCache.filter((e) => e.id !== equipamentoEditandoId);
   atualizarContadoresEstoque();

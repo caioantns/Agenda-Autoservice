@@ -4,27 +4,27 @@ const h = React.createElement;
 const CARDS_BASE = [
   {
     id: "cadastro", titulo: "Cadastro", desc: "Registrar um novo serviço",
-    icone: "📝", href: "/cadastro", cor: "#2F5496",
+    icone: "cadastro", href: "/cadastro",
   },
   {
     id: "os_novas", titulo: "OS novas", desc: "Conferir OS recebidas e mandar para a agenda",
-    icone: "📥", href: "/os-novas", cor: "#C0392B", somenteAdmin: true,
+    icone: "caixa", href: "/os-novas", somenteAdmin: true,
   },
   {
     id: "agenda", titulo: "Agenda", desc: "Ver o calendário e os clientes do dia",
-    icone: "📅", href: "/agenda", cor: "#1F8A70",
+    icone: "agenda", href: "/agenda",
   },
   {
     id: "estoque", titulo: "Estoque", desc: "Equipamentos disponíveis, utilizados e indisponíveis",
-    icone: "📦", href: "/estoque", cor: "#B9770E", somenteAdmin: true,
+    icone: "estoque", href: "/estoque", somenteAdmin: true,
   },
   {
     id: "resumo", titulo: "Resumo", desc: "Faturamento e serviços feitos por técnico",
-    icone: "📊", href: "/resumo", cor: "#7D3C98",
+    icone: "resumo", href: "/resumo",
   },
   {
     id: "usuarios", titulo: "Usuários", desc: "Gerenciar contas de acesso da equipe",
-    icone: "👤", href: "/usuarios", cor: "#566573", somenteAdmin: true,
+    icone: "usuarios", href: "/usuarios", somenteAdmin: true,
   },
 ];
 
@@ -49,7 +49,7 @@ function formatarDataExtenso() {
 
 function StatChip({ icone, valor, label, carregando }) {
   return h("div", { className: "stat-chip" },
-    h("span", { className: "stat-chip-icone" }, icone),
+    h("span", { className: "stat-chip-icone", dangerouslySetInnerHTML: { __html: iconeSvg(icone) } }),
     h("div", { className: "stat-chip-texto" },
       h("span", { className: "stat-chip-valor" }, carregando ? "…" : valor),
       h("span", { className: "stat-chip-label" }, label),
@@ -58,9 +58,9 @@ function StatChip({ icone, valor, label, carregando }) {
 }
 
 function CardAcesso({ card, indice, contador }) {
-  const estilo = { transitionDelay: `${indice * 70}ms`, "--cor-card": card.cor };
+  const estilo = { transitionDelay: `${indice * 70}ms` };
   return h("a", { href: card.href, className: "card-acesso", style: estilo },
-    h("div", { className: "card-acesso-icone" }, card.icone),
+    h("div", { className: "card-acesso-icone", dangerouslySetInnerHTML: { __html: iconeSvg(card.icone) } }),
     h("div", { className: "card-acesso-textos" },
       h("span", { className: "card-acesso-titulo" }, card.titulo,
         contador ? h("span", { className: "card-acesso-badge" }, contador) : null),
@@ -83,7 +83,7 @@ function BuscaRapida() {
       if (termo.trim()) window.location.href = `/busca?q=${encodeURIComponent(termo.trim())}`;
     },
   },
-    h("label", { htmlFor: "busca-rapida-campo" }, "🔎 Buscar por placa, cliente, OS ou equipamento"),
+    h("label", { htmlFor: "busca-rapida-campo" }, "Buscar por placa, cliente, OS ou equipamento"),
     h("div", { className: "linha-busca" },
       h("input", {
         id: "busca-rapida-campo", type: "search", value: termo,
@@ -96,21 +96,21 @@ function BuscaRapida() {
 }
 
 // Serviços de hoje em lista compacta, só para o perfil técnico: como os
-// serviços são por período (sem horário fixo), não há um "próximo" certo
+// serviços são por período (sem horário fixo), não há um "próximo"certo
 // para destacar — o técnico escolhe a ordem na rua. Para o admin (quem
 // organiza no escritório), a lista não aparece no Início.
 function ListaHoje({ lista }) {
   const servicos = lista || [];
   return h("div", { className: "cartao lista-hoje" },
-    h("h3", null, `🗓 Serviços de hoje${servicos.length ? ` (${servicos.length})` : ""}`),
+    h("h3", null, `Serviços de hoje${servicos.length ? ` (${servicos.length})` : ""}`),
     servicos.length === 0
       ? h("p", { className: "linha-hoje-sub" }, "Nenhum serviço para hoje.")
       : servicos.map((s) => h("a", { key: s.id, className: "linha-hoje", href: linkAgenda(s) },
           h("span", { className: "linha-hoje-info" },
             h("span", { className: "linha-hoje-titulo" }, `${s.periodo || "—"} · ${s.tipo_servico}`),
             h("span", { className: "linha-hoje-sub" },
-              [s.cliente_nome, s.placa, s.veiculo].filter(Boolean).join(" · ") ||
-              [s.empresa, resumoEndereco(s.endereco)].filter(Boolean).join(" · ")),
+              [s.cliente_nome, s.veiculo].filter(Boolean).join(" · "),
+              s.placa ? h("span", { className: "placa" }, s.placa) : null),
             h("span", { className: "linha-hoje-sub" },
               [s.empresa, resumoEndereco(s.endereco)].filter(Boolean).join(" · ")),
           ),
@@ -141,14 +141,14 @@ function HomeApp() {
 
   return h("div", { className: "home-wrap" },
     h("div", { className: "home-hero" },
-      h("span", { className: "home-saudacao" }, `${saudacao()}${window.APP_NOME ? ", " + window.APP_NOME : ""}! 👋`),
+      h("span", { className: "home-saudacao" }, `${saudacao()}${window.APP_NOME ? ", " + window.APP_NOME : ""}!`),
       h("span", { className: "home-data" }, formatarDataExtenso()),
     ),
     h("div", { className: "home-stats" },
-      h(StatChip, { icone: "🗓", valor: carregando ? "" : stats.servicos_hoje, label: "Serviços hoje", carregando }),
-      h(StatChip, { icone: "⏭", valor: carregando ? "" : stats.proximos_7_dias, label: "Próximos 7 dias", carregando }),
-      window.APP_ROLE === "admin" && h(StatChip, { icone: "🏢", valor: carregando ? "" : stats.total_empresas, label: "Empresas", carregando }),
-      window.APP_ROLE === "admin" && h(StatChip, { icone: "📦", valor: carregando ? "" : stats.equipamentos_fora_do_estoque, label: "Fora do estoque", carregando }),
+      h(StatChip, { icone: "agenda", valor: carregando ? "" : stats.servicos_hoje, label: "Serviços hoje", carregando }),
+      h(StatChip, { icone: "relogio", valor: carregando ? "" : stats.proximos_7_dias, label: "Próximos 7 dias", carregando }),
+      window.APP_ROLE === "admin" && h(StatChip, { icone: "empresa", valor: carregando ? "" : stats.total_empresas, label: "Empresas", carregando }),
+      window.APP_ROLE === "admin" && h(StatChip, { icone: "estoque", valor: carregando ? "" : stats.equipamentos_fora_do_estoque, label: "Fora do estoque", carregando }),
     ),
     h(BuscaRapida),
     !carregando && window.APP_ROLE !== "admin" && h(ListaHoje, { lista: stats.lista_hoje }),

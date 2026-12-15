@@ -22,15 +22,21 @@ function cartaoResultadoServico(s) {
   cartao.appendChild(topo);
 
   const linhas = [
-    [s.cliente_nome, s.placa, s.veiculo].filter(Boolean).join(" · "),
+    [s.cliente_nome, s.veiculo].filter(Boolean).join(" · "),
     [s.empresa, s.numero_os ? `OS ${s.numero_os}` : "", s.tecnico || "sem técnico"].filter(Boolean).join(" · "),
     s.endereco || "",
-    s.cliente_telefone ? `📞 ${s.cliente_telefone}` : "",
+    s.cliente_telefone || "",
   ].filter(Boolean);
-  linhas.forEach((linha) => {
+  linhas.forEach((linha, indice) => {
     const p = document.createElement("p");
     p.className = "resultado-busca-linha";
     p.textContent = linha;
+    if (indice === 0 && s.placa) {
+      const placa = document.createElement("span");
+      placa.className = "placa";
+      placa.textContent = s.placa;
+      p.append(" ", placa);
+    }
     cartao.appendChild(p);
   });
 
@@ -39,7 +45,7 @@ function cartaoResultadoServico(s) {
   const abrir = document.createElement("a");
   abrir.className = "botao botao-primario";
   abrir.href = linkAgendaDoServico(s);
-  abrir.textContent = "📅 Abrir na agenda";
+  abrir.textContent = "Abrir na agenda";
   acoes.appendChild(abrir);
   if ((s.endereco || "").trim()) {
     const maps = document.createElement("a");
@@ -47,7 +53,7 @@ function cartaoResultadoServico(s) {
     maps.href = linkMapa(s.endereco);
     maps.target = "_blank";
     maps.rel = "noopener";
-    maps.textContent = "🗺️ Maps";
+    maps.textContent = "Maps";
     acoes.appendChild(maps);
   }
   cartao.appendChild(acoes);
@@ -65,7 +71,7 @@ function cartaoResultadoEquipamento(e) {
   cartao.className = "cartao resultado-busca";
   cartao.innerHTML = `
     <div class="resultado-busca-topo">
-      <span class="resultado-busca-titulo">📦 ${escaparHtml(e.codigo)}</span>
+      <span class="resultado-busca-titulo">${escaparHtml(e.codigo)}</span>
       <span class="chip-status">${escaparHtml(e.status)}</span>
     </div>
     <p class="resultado-busca-linha">${escaparHtml([e.empresa, e.modelo, e.tecnico ? `com ${e.tecnico}` : ""].filter(Boolean).join(" · "))}</p>`;
@@ -87,7 +93,7 @@ async function executarBusca() {
     dados.equipamentos.forEach((e) => resultadosBusca.appendChild(cartaoResultadoEquipamento(e)));
     const total = dados.servicos.length + dados.equipamentos.length;
     statusBusca.textContent = total
-      ? `${dados.servicos.length} serviço(s)${dados.equipamentos.length ? ` e ${dados.equipamentos.length} equipamento(s)` : ""} encontrado(s).`
+      ? `${dados.servicos.length} serviço(s)${dados.equipamentos.length ? `e ${dados.equipamentos.length} equipamento(s)` : ""} encontrado(s).`
       : `Nada encontrado para "${termo}".`;
   } catch (e) {
     statusBusca.textContent = "Erro ao buscar. Tente de novo.";

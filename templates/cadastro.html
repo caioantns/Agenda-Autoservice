@@ -1,14 +1,15 @@
 {% extends "base.html" %}
+{% from "_icones.html" import icone %}
 {% block titulo %}Cadastro - Agenda Autoservice{% endblock %}
 
 {% block conteudo %}
-<h2 class="titulo-pagina">📝 Novo serviço</h2>
+<h2 class="titulo-pagina">Novo serviço</h2>
 
 <!-- Importar a OS da empresa (PDF ou foto): preenche o formulário abaixo para conferência -->
 <div class="cartao importar-os">
   <div class="importar-os-topo">
     <div class="importar-os-texto">
-      <strong>📄 Importar OS da empresa</strong>
+      <strong>Importar OS da empresa</strong>
       <small>
         Envie o PDF da OS (SAT, CEABS, Zen, Suhai{% if ia_configurada %} ou outro modelo; também lê foto do papel{% endif %})
         e o formulário é preenchido. Confira antes de adicionar.
@@ -19,7 +20,7 @@
   <input type="file" id="arquivo-os" accept="application/pdf,image/*" class="escondido">
   {% if session.get('role') == 'admin' %}
   <a href="{{ url_for('os_novas_pagina') }}" class="link-caixa-os">
-    📥 Vários PDFs de uma vez? Use a caixa de OS novas{% if os_novas %} ({{ os_novas }} esperando){% endif %} →
+     Vários PDFs de uma vez? Use a caixa de OS novas{% if os_novas %} ({{ os_novas }} esperando){% endif %} →
   </a>
   {% endif %}
   <p id="importar-os-status" class="importar-os-status escondido"></p>
@@ -149,7 +150,7 @@
     <label>ID do Equipamento Retirado <span class="obrigatorio-se-feito">(obrigatório para marcar como Feito)</span></label>
     <div class="linha-combo">
       <input type="text" id="f-equipamento-retirado" list="lista-equipamentos-empresa" placeholder="Selecione a empresa primeiro">
-      <button type="button" class="botao-icone" onclick="abrirScanner('f-equipamento-retirado')" title="Ler QR Code / código de barras">📷</button>
+      <button type="button" class="botao-icone" onclick="abrirScanner('f-equipamento-retirado')" title="Ler QR Code / código de barras">{{ icone("camera") }}</button>
     </div>
   </div>
 

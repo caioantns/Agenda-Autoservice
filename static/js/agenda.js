@@ -124,18 +124,18 @@ async function carregarServicosDoDia() {
     item.setAttribute("role", "button");
     item.setAttribute("tabindex", "0");
     item.setAttribute("aria-expanded", "false");
-    const linhaCliente = [s.cliente_nome, s.placa, s.veiculo].filter(Boolean).join(" · ");
+    const linhaCliente = [s.cliente_nome, s.veiculo].filter(Boolean).join(" · ");
     const linhaLocal = [s.empresa, resumoEndereco(s.endereco), s.tecnico || "sem técnico"].filter(Boolean).join(" · ");
     item.innerHTML = `
       <div class="item-servico-info">
         <span class="item-servico-titulo">${escaparHtml(s.periodo || "—")} · ${escaparHtml(s.tipo_servico)}</span>
-        ${linhaCliente ? `<span class="item-servico-sub item-servico-cliente">${escaparHtml(linhaCliente)}</span>` : ""}
+        ${(linhaCliente || s.placa) ? `<span class="item-servico-sub item-servico-cliente">${escaparHtml(linhaCliente)}${s.placa ? ` <span class="placa">${escaparHtml(s.placa)}</span>` : ""}</span>` : ""}
         <span class="item-servico-sub">${escaparHtml(linhaLocal)}</span>
       </div>
       <div class="item-servico-lado">
         <div class="item-servico-topo-lado">
           <span class="chip-status ${STATUS_CLASSES[s.status]}">${escaparHtml(s.status)}</span>
-          <span class="item-servico-seta" aria-hidden="true">⌄</span>
+          <span class="item-servico-seta"aria-hidden="true">⌄</span>
         </div>
       </div>
     `;
@@ -151,8 +151,8 @@ async function carregarServicosDoDia() {
     if ((s.endereco || "").trim()) {
       const atalhos = document.createElement("div");
       atalhos.className = "atalhos-mapa";
-      atalhos.appendChild(criarAtalhoMapa("🗺️", "Abrir no Google Maps", linkGoogleMaps(s.endereco)));
-      atalhos.appendChild(criarAtalhoMapa("🚗", "Abrir no Waze", linkWaze(s.endereco)));
+      atalhos.appendChild(criarAtalhoMapa("pin", "Abrir no Google Maps", linkGoogleMaps(s.endereco)));
+      atalhos.appendChild(criarAtalhoMapa("navegacao", "Abrir no Waze", linkWaze(s.endereco)));
       item.querySelector(".item-servico-lado").appendChild(atalhos);
     }
 
@@ -222,7 +222,7 @@ function mostrarDetalhe(id, opcoes = {}) {
   const dl = document.getElementById("detalhe-campos");
   dl.innerHTML = "";
   CAMPOS_DETALHE.forEach(([rotulo, chave]) => {
-    // Só mostra a linha de "Troca de Equipamento" quando o tipo é Manutenção.
+    // Só mostra a linha de "Troca de Equipamento"quando o tipo é Manutenção.
     if (chave === "houve_troca_equipamento" && !tipoEhManutencao(servico.tipo_servico)) return;
     // Dados da OS só aparecem quando preenchidos (serviços antigos não têm).
     if (["numero_os", "cliente_nome", "cliente_telefone", "placa", "veiculo"].includes(chave) && !servico[chave]) return;
@@ -258,7 +258,7 @@ function mostrarDetalhe(id, opcoes = {}) {
   ["Agendado", "Em andamento", "Feito", "Frustrado", "Cancelado"].forEach((st) => {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "botao-status-opcao" + (st === servico.status ? " ativo" : "");
+    btn.className = "botao-status-opcao" + (st === servico.status ? "ativo" : "");
     btn.textContent = st;
     btn.onclick = () => mudarStatusRapido(id, st);
     botoesStatus.appendChild(btn);
@@ -313,7 +313,7 @@ function criarAtalhoMapa(icone, titulo, url) {
   link.rel = "noopener";
   link.title = titulo;
   link.setAttribute("aria-label", titulo);
-  link.textContent = icone;
+  link.innerHTML = iconeSvg(icone);
   link.addEventListener("click", (evento) => evento.stopPropagation());
   return link;
 }
@@ -337,13 +337,13 @@ function preencherContatoTelefone(dd, telefone) {
   const ligar = document.createElement("a");
   ligar.href = `tel:+55${digitos}`;
   ligar.className = "link-contato";
-  ligar.textContent = "📞 Ligar";
+  ligar.textContent = "Ligar";
   const whats = document.createElement("a");
   whats.href = `https://wa.me/55${digitos}`;
   whats.target = "_blank";
   whats.rel = "noopener";
   whats.className = "link-contato";
-  whats.textContent = "💬 WhatsApp";
+  whats.textContent = "WhatsApp";
   dd.appendChild(ligar);
   dd.appendChild(whats);
 }
@@ -360,7 +360,7 @@ async function mudarStatusRapido(id, novoStatus) {
       mostrarToast(resultado.dados.erro, "erro");
       // Abre a edição já com o status que a pessoa tentou colocar (Feito), em vez
       // do status antigo do serviço — assim ela só precisa preencher o
-      // equipamento e salvar, sem ter que selecionar "Feito" de novo.
+      // equipamento e salvar, sem ter que selecionar "Feito"de novo.
       abrirEdicao(novoStatus);
       return;
     }
@@ -380,7 +380,7 @@ async function salvarObservacao() {
     mostrarToast("Erro ao salvar observação.", "erro");
     return;
   }
-  mostrarToast("✅ Observação salva!");
+  mostrarToast("Observação salva!");
   const idx = servicosDoDiaCache.findIndex((s) => s.id === servicoSelecionadoId);
   if (idx >= 0) servicosDoDiaCache[idx].observacoes = texto;
 }
@@ -419,7 +419,7 @@ function abrirEdicao(statusForcado) {
     document.getElementById(`e-${campo}`).value = servico[campo] || "";
   });
   selecionarComFallback("e-tecnico", servico.tecnico || "");
-  // Se veio de uma tentativa de "Mudar status rápido" que foi barrada por falta
+  // Se veio de uma tentativa de "Mudar status rápido"que foi barrada por falta
   // de equipamento, abre a edição já com o status desejado (ex: Feito), em vez
   // do status antigo do serviço.
   document.getElementById("e-status").value = statusForcado || servico.status;
@@ -573,7 +573,7 @@ async function salvarEdicao() {
     return;
   }
 
-  mostrarToast("✅ Serviço atualizado!");
+  mostrarToast("Serviço atualizado!");
   fecharModalEdicao();
   await desenharCalendario();
   await carregarServicosDoDia();
@@ -588,7 +588,7 @@ async function duplicarServico() {
     mostrarToast("Erro ao duplicar.", "erro");
     return;
   }
-  mostrarToast("📋 Serviço duplicado! Ajuste data/horário se precisar.");
+  mostrarToast("Serviço duplicado! Ajuste data/horário se precisar.");
   await desenharCalendario();
   await carregarServicosDoDia();
 }
@@ -602,7 +602,7 @@ async function excluirServico() {
     mostrarToast("Erro ao excluir.", "erro");
     return;
   }
-  mostrarToast("🗑 Serviço excluído.");
+  mostrarToast("Serviço excluído.");
   fecharDetalhe();
   await desenharCalendario();
   await carregarServicosDoDia();

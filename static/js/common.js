@@ -2,7 +2,7 @@
 function mostrarToast(mensagem, tipo = "ok") {
   const toast = document.getElementById("toast");
   toast.textContent = mensagem;
-  toast.className = "toast mostrar" + (tipo === "erro" ? " erro" : "");
+  toast.className = "toast mostrar" + (tipo === "erro" ? "erro" : "");
   clearTimeout(window._toastTimeout);
   window._toastTimeout = setTimeout(() => {
     toast.className = "toast";
@@ -38,7 +38,7 @@ function configurarBuscaCep(prefixo) {
 
   function mostrarStatus(texto, tipo) {
     status.textContent = texto;
-    status.className = "cep-status" + (tipo ? " cep-" + tipo : "");
+    status.className = "cep-status" + (tipo ? "cep-" + tipo : "");
   }
 
   function montarEndereco() {
@@ -179,7 +179,7 @@ function tipoEhManutencao(tipoServico) {
 }
 
 // --- Equipamento(s) instalado(s): permite adicionar mais de um campo na tela ---
-// Cada linha tem seu próprio input + botão de scanner (📷) + botão de remover
+// Cada linha tem seu próprio input + botão de scanner (câmera) + botão de remover
 // (exceto a primeira, que sempre fica, pra sempre sobrar pelo menos 1 campo).
 
 function criarLinhaEquipamentoInstalado(containerId, datalistId, valor = "") {
@@ -199,7 +199,7 @@ function criarLinhaEquipamentoInstalado(containerId, datalistId, valor = "") {
   botaoScanner.type = "button";
   botaoScanner.className = "botao-icone";
   botaoScanner.title = "Ler QR Code / código de barras";
-  botaoScanner.textContent = "📷";
+  botaoScanner.innerHTML = iconeSvg("camera");
   botaoScanner.onclick = () => abrirScanner(input);
   linha.appendChild(botaoScanner);
 
@@ -302,19 +302,19 @@ function mensagensWhatsApp(servico) {
   const nome = primeiroNome(servico.cliente_nome);
   const saudacao = nome ? `Olá, ${nome}!` : "Olá!";
   const tipo = (servico.tipo_servico || "serviço").toLowerCase();
-  const empresa = servico.empresa ? ` pela ${servico.empresa}` : "";
+  const empresa = servico.empresa ? `pela ${servico.empresa}` : "";
   const veiculo = [servico.veiculo, servico.placa].filter(Boolean).join(" · ");
   const confirmar = `${saudacao} Tudo bem? ${apresentacaoTecnico(servico)}. ` +
     `Estou confirmando seu atendimento de ${tipo}${empresa} ${quandoServico(servico)}.` +
-    (servico.endereco ? ` O endereço é ${servico.endereco}, correto?` : "");
+    (servico.endereco ? `O endereço é ${servico.endereco}, correto?` : "");
   const aCaminho = `${saudacao} ${apresentacaoTecnico(servico)}. ` +
-    `Estou a caminho para o serviço de ${tipo}${veiculo ? ` do veículo ${veiculo}` : ""}. Chego em breve.`;
+    `Estou a caminho para o serviço de ${tipo}${veiculo ? `do veículo ${veiculo}` : ""}. Chego em breve.`;
   const cheguei = `${saudacao} ${apresentacaoTecnico(servico)}. ` +
     `Já cheguei ao local para o serviço de ${tipo}. Pode me atender?`;
   return [
-    { rotulo: "✅ Confirmar", texto: confirmar },
-    { rotulo: "🚗 A caminho", texto: aCaminho },
-    { rotulo: "📍 Cheguei", texto: cheguei },
+    { rotulo: "Confirmar", texto: confirmar },
+    { rotulo: "A caminho", texto: aCaminho },
+    { rotulo: "Cheguei", texto: cheguei },
   ];
 }
 
@@ -334,7 +334,7 @@ function montarBotoesWhatsApp(container, servico) {
   container.classList.remove("escondido");
   const titulo = document.createElement("span");
   titulo.className = "whatsapp-titulo";
-  titulo.textContent = "💬 WhatsApp com mensagem pronta:";
+  titulo.textContent = "WhatsApp com mensagem pronta:";
   container.appendChild(titulo);
   const linha = document.createElement("div");
   linha.className = "whatsapp-botoes";
@@ -348,4 +348,26 @@ function montarBotoesWhatsApp(container, servico) {
     linha.appendChild(a);
   });
   container.appendChild(linha);
+}
+
+// --- Ícones de linha (SVG) no lugar de emojis ---
+const ICONES_SVG = {
+  inicio: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/>',
+  cadastro: '<rect x="6"y="4"width="12"height="17"rx="2"/><path d="M9.5 4h5v3h-5z"/><path d="M9.5 12h5M9.5 16h3.5"/>',
+  agenda: '<rect x="3"y="5"width="18"height="16"rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  busca: '<circle cx="11"cy="11"r="7"/><path d="m20 20-3.8-3.8"/>',
+  resumo: '<path d="M4 20h17"/><path d="M7 20v-6M12 20V6M17 20v-9"/>',
+  estoque: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
+  usuarios: '<circle cx="12"cy="8"r="4"/><path d="M4.5 21c1.4-3.8 4.2-5.7 7.5-5.7s6.1 1.9 7.5 5.7"/>',
+  camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12"cy="13"r="3.5"/>',
+  caixa: '<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h6l1.8 2.8h2.4L15 13h6"/>',
+  pin: '<path d="M12 21s-7-6.1-7-11a7 7 0 1 1 14 0c0 4.9-7 11-7 11z"/><circle cx="12"cy="10"r="2.6"/>',
+  navegacao: '<path d="M21 3 10.5 13.5"/><path d="M21 3l-6.8 18-3.7-7.5L3 9.8z"/>',
+  relogio: '<circle cx="12"cy="12"r="9"/><path d="M12 7v5l3.5 2"/>',
+  empresa: '<path d="M5 21V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v16"/><path d="M15 10h3a1 1 0 0 1 1 1v10"/><path d="M3 21h18M8.5 8h3M8.5 12h3M8.5 16h3"/>',
+};
+function iconeSvg(nome, classe = "icone") {
+  return `<svg class="${classe}"viewBox="0 0 24 24"fill="none"stroke="currentColor" ` +
+    `stroke-width="1.8"stroke-linecap="round"stroke-linejoin="round"aria-hidden="true">` +
+    `${ICONES_SVG[nome] || ""}</svg>`;
 }

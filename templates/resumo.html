@@ -2,7 +2,7 @@
 {% block titulo %}Resumo - Agenda Autoservice{% endblock %}
 
 {% block conteudo %}
-<h2 class="titulo-pagina">📊 Resumo por técnico</h2>
+<h2 class="titulo-pagina">Resumo por técnico</h2>
 
 <div class="cartao filtro-mes">
   <div class="campo">
@@ -41,15 +41,15 @@
 
 <!-- O link é atualizado pelo resumo.js com o mês, ano e empresa escolhidos -->
 <a id="link-exportar-mes" href="/api/servicos/exportar" class="botao botao-primario botao-bloco" style="text-decoration:none; display:block; text-align:center; margin-top: 14px;">
-  📤 Exportar resumo do mês para Excel
+   Exportar resumo do mês para Excel
 </a>
 <a href="/api/servicos/exportar" class="botao botao-bloco" style="text-decoration:none; display:block; text-align:center; margin-top: 8px;">
-  💾 Backup completo (serviços, estoque, listas e OS novas)
+   Backup completo (serviços, estoque, listas e OS novas)
 </a>
 
 {% if session.get('role') == 'admin' %}
 <div class="cartao saude-banco" style="margin-top: 14px;">
-  <strong>🗄️ Banco de dados</strong>
+  <strong>Banco de dados</strong>
   <p id="saude-banco-texto" style="margin:6px 0 0;">Conferindo…</p>
 </div>
 {% endif %}
@@ -57,7 +57,7 @@
 {% if session.get('role') == 'admin' %}
 <div class="cartao" style="margin-top: 14px;">
   <p style="margin-top:0; font-size:0.82rem; color:#6B7280;">
-    📥 Restaurar um backup: adiciona os serviços de um arquivo .xlsx exportado
+     Restaurar um backup: adiciona os serviços de um arquivo .xlsx exportado
     anteriormente. Não apaga nem substitui o que já está cadastrado.
   </p>
   <input type="file" id="arquivo-importar" accept=".xlsx" style="margin-bottom:10px; width:100%;">

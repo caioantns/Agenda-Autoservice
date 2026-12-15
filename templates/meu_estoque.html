@@ -1,8 +1,9 @@
 {% extends "base.html" %}
+{% from "_icones.html" import icone %}
 {% block titulo %}Meu estoque - Agenda Autoservice{% endblock %}
 
 {% block conteudo %}
-<h2 class="titulo-pagina">📦 {{ 'Estoque dos técnicos' if role == 'admin' else 'Meu estoque' }}</h2>
+<h2 class="titulo-pagina"> {{ 'Estoque dos técnicos' if role == 'admin' else 'Meu estoque' }}</h2>
 
 <div class="cartao formulario-retirada">
   {% if role == 'admin' %}
@@ -22,10 +23,10 @@
     <div class="linha-combo">
       <input type="text" id="me-codigo" placeholder="Leia o código ou digite o ID"
              autocomplete="off" autocapitalize="off" enterkeyhint="send">
-      <button type="button" class="botao-icone" title="Ler com a câmera" onclick="lerCodigoComCamera()">📷</button>
+      <button type="button" class="botao-icone" title="Ler com a câmera" onclick="lerCodigoComCamera()">{{ icone("camera") }}</button>
     </div>
     <small class="dica-campo">
-      Toque em 📷 para ler pela câmera. Leitor de código de barras (USB/Bluetooth) também
+      Toque no botão da câmera para ler o código. Leitor de código de barras (USB/Bluetooth) também
       funciona: é só ler com o campo selecionado.
     </small>
   </div>
@@ -36,7 +37,7 @@
   </div>
 
   <button type="button" class="botao botao-primario botao-bloco" onclick="registrarRetirada()">
-    📥 Registrar retirada
+     Registrar retirada
   </button>
 </div>
 

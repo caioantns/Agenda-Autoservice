@@ -123,7 +123,7 @@ async function registrarRetirada(empresa) {
   }
 
   const item = resultado.dados.item;
-  mostrarToast(`✅ ${item.codigo} (${item.empresa}) adicionado ao estoque de ${item.tecnico}`);
+  mostrarToast(` ${item.codigo} (${item.empresa}) adicionado ao estoque de ${item.tecnico}`);
   campoCodigo.value = "";
   campoCodigo.focus();
   await carregarMeuEstoque();
@@ -145,7 +145,7 @@ function lerCodigoComCamera() {
   abrirScanner(campoCodigo, () => registrarRetirada());
 }
 
-// Leitores USB/Bluetooth "digitam" o código e apertam Enter sozinhos.
+// Leitores USB/Bluetooth "digitam"o código e apertam Enter sozinhos.
 campoCodigo.addEventListener("keydown", (evento) => {
   if (evento.key === "Enter") {
     evento.preventDefault();

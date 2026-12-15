@@ -23,7 +23,7 @@ async function carregarResumo() {
     cartao.className = "cartao-tecnico";
     cartao.innerHTML = `
       <div>
-        <div class="cartao-tecnico-nome">👷 ${escaparHtml(item.tecnico)}</div>
+        <div class="cartao-tecnico-nome"> ${escaparHtml(item.tecnico)}</div>
         <div class="cartao-tecnico-sub">${item.feitos} serviço(s) feito(s)</div>
       </div>
       <div class="cartao-tecnico-valor">${formatarValorReais(item.valor)}</div>
@@ -55,7 +55,7 @@ async function importarBackup() {
       return;
     }
 
-    mostrarToast(`✅ ${dados.importados} serviço(s) importado(s)${dados.ignorados ? `, ${dados.ignorados} ignorado(s)` : ""}.`);
+    mostrarToast(` ${dados.importados} serviço(s) importado(s)${dados.ignorados ? `, ${dados.ignorados} ignorado(s)` : ""}.`);
     input.value = "";
     carregarResumo();
   } catch (e) {

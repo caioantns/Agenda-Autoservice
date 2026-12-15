@@ -136,7 +136,7 @@ function preencherCampoScanner(texto) {
   if (aoLer) {
     aoLer(texto.trim());
   } else if (typeof mostrarToast === "function") {
-    mostrarToast(`✅ Código lido: ${texto.trim()}`);
+    mostrarToast(`Código lido: ${texto.trim()}`);
   }
 }
 

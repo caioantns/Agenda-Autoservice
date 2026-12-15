@@ -162,7 +162,7 @@ async function enviarFormulario() {
     return;
   }
 
-  mostrarToast("✅ Serviço adicionado!");
+  mostrarToast("Serviço adicionado!");
   // Veio da caixa de OS novas: volta para ela para continuar conferindo.
   if (osPendenteId) {
     setTimeout(() => { window.location.href = "/os-novas"; }, 700);
@@ -210,7 +210,7 @@ async function recarregarListaModal() {
     const li = document.createElement("li");
     li.innerHTML = `<span>${escaparHtml(valor)}</span>`;
     const btn = document.createElement("button");
-    btn.textContent = "🗑";
+    btn.textContent = "";
     btn.onclick = () => removerItemLista(valor);
     li.appendChild(btn);
     ul.appendChild(li);
@@ -251,7 +251,7 @@ async function adicionarItemLista() {
 }
 
 async function removerItemLista(valor) {
-  if (!confirm(`Remover "${valor}" da lista?`)) return;
+  if (!confirm(`Remover "${valor}"da lista?`)) return;
   await apiEnviar(`/api/listas/${categoriaAtualModal}/${encodeURIComponent(valor)}`, "DELETE");
   await recarregarListaModal();
 }
@@ -349,7 +349,7 @@ async function importarOS(arquivo) {
 
   preencherComOS(dados.campos);
   const origem = dados.origem === "ia" ? " (lida pela IA)" : "";
-  mostrarStatusImportacao(`✅ OS importada${origem}. Confira os campos destacados e toque em Adicionar.`, "ok");
+  mostrarStatusImportacao(`OS importada${origem}. Confira os campos destacados e toque em Adicionar.`, "ok");
 
   const lista = document.getElementById("importar-os-avisos");
   (dados.avisos || []).forEach((texto) => {
@@ -378,7 +378,7 @@ async function carregarOSPendente() {
     }
     osPendenteId = item.id;
     preencherComOS(item.campos);
-    mostrarStatusImportacao("📥 OS da caixa de entrada: confira e toque em Adicionar.", "ok");
+    mostrarStatusImportacao("OS da caixa de entrada: confira e toque em Adicionar.", "ok");
     const lista = document.getElementById("importar-os-avisos");
     (item.avisos || []).forEach((texto) => {
       const li = document.createElement("li");

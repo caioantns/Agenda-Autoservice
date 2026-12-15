@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<meta name="theme-color" content="#2F5496">
+<meta name="theme-color" content="#FFFFFF">
 <title>{% block titulo %}Agenda Autoservice{% endblock %}</title>
 <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='img/favicon.ico') }}">
 <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='img/favicon-32.png') }}">
@@ -13,6 +13,7 @@
 <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
 </head>
 <body>
+{% from "_icones.html" import icone %}
   <header class="topo">
     <a href="{{ url_for('home') }}" class="topo-titulo-link">
       <img src="{{ url_for('static', filename='img/logo.png') }}" alt="Agenda Autoservice" class="topo-logo">
@@ -27,31 +28,31 @@
 
   <nav class="nav-inferior">
     <a href="{{ url_for('home') }}" class="nav-item {{ 'ativo' if aba_ativa == 'home' else '' }}">
-      <span class="nav-icone">🏠</span><span>Início</span>
+      {{ icone("inicio", "nav-icone") }}<span>Início</span>
     </a>
     <a href="{{ url_for('cadastro') }}" class="nav-item {{ 'ativo' if aba_ativa == 'cadastro' else '' }}">
-      <span class="nav-icone">📝</span><span>Cadastro</span>
+      {{ icone("cadastro", "nav-icone") }}<span>Cadastro</span>
     </a>
     <a href="{{ url_for('agenda') }}" class="nav-item {{ 'ativo' if aba_ativa == 'agenda' else '' }}">
-      <span class="nav-icone">📅</span><span>Agenda</span>
+      {{ icone("agenda", "nav-icone") }}<span>Agenda</span>
     </a>
     <a href="{{ url_for('busca') }}" class="nav-item {{ 'ativo' if aba_ativa == 'busca' else '' }}">
-      <span class="nav-icone">🔎</span><span>Busca</span>
+      {{ icone("busca", "nav-icone") }}<span>Busca</span>
     </a>
     <a href="{{ url_for('resumo') }}" class="nav-item {{ 'ativo' if aba_ativa == 'resumo' else '' }}">
-      <span class="nav-icone">📊</span><span>Resumo</span>
+      {{ icone("resumo", "nav-icone") }}<span>Resumo</span>
     </a>
     {% if session.get('role') != 'admin' %}
     <a href="{{ url_for('meu_estoque_pagina') }}" class="nav-item {{ 'ativo' if aba_ativa == 'meu_estoque' else '' }}">
-      <span class="nav-icone">📦</span><span>Meu estoque</span>
+      {{ icone("estoque", "nav-icone") }}<span>Meu estoque</span>
     </a>
     {% endif %}
     {% if session.get('role') == 'admin' %}
     <a href="{{ url_for('estoque') }}" class="nav-item {{ 'ativo' if aba_ativa == 'estoque' else '' }}">
-      <span class="nav-icone">📦</span><span>Estoque</span>
+      {{ icone("estoque", "nav-icone") }}<span>Estoque</span>
     </a>
     <a href="{{ url_for('usuarios_pagina') }}" class="nav-item {{ 'ativo' if aba_ativa == 'usuarios' else '' }}">
-      <span class="nav-icone">👤</span><span>Usuários</span>
+      {{ icone("usuarios", "nav-icone") }}<span>Usuários</span>
     </a>
     {% endif %}
   </nav>

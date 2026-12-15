@@ -49,9 +49,9 @@ function desenharCartao(item) {
       <span class="os-nova-numero">${c.numero_os ? "OS nº " + escaparHtml(c.numero_os) : "Sem nº de OS"}</span>
     </div>
     <div class="os-nova-cliente">${textoOuTraco(c.cliente_nome)}</div>
-    <div class="os-nova-linha">📞 ${textoOuTraco(c.cliente_telefone)}</div>
-    <div class="os-nova-linha">📍 ${textoOuTraco(c.endereco)}${c.cep ? " · " + escaparHtml(c.cep) : ""}</div>
-    <div class="os-nova-linha">🚗 ${textoOuTraco(c.placa)}${c.veiculo ? " · " + escaparHtml(c.veiculo) : ""}</div>
+    <div class="os-nova-linha"> ${textoOuTraco(c.cliente_telefone)}</div>
+    <div class="os-nova-linha"> ${textoOuTraco(c.endereco)}${c.cep ? " · " + escaparHtml(c.cep) : ""}</div>
+    <div class="os-nova-linha"> ${textoOuTraco(c.placa)}${c.veiculo ? " · " + escaparHtml(c.veiculo) : ""}</div>
     ${c.observacoes ? `<div class="os-nova-obs">${escaparHtml(c.observacoes).replace(/\n/g, "<br>")}</div>` : ""}
   `;
 
@@ -90,7 +90,7 @@ function desenharCartao(item) {
   const botaoAgenda = document.createElement("button");
   botaoAgenda.type = "button";
   botaoAgenda.className = "botao botao-primario";
-  botaoAgenda.textContent = "✅ Mandar para a agenda";
+  botaoAgenda.textContent = "Mandar para a agenda";
   botaoAgenda.classList.add("botao-mandar-agenda");
   botaoAgenda.onclick = () => confirmarOS(item.id, cartao, {
     data: data.value ? converterDataParaBR(data.value) : "",
@@ -102,11 +102,11 @@ function desenharCartao(item) {
   const botaoRevisar = document.createElement("a");
   botaoRevisar.className = "botao";
   botaoRevisar.href = `/cadastro?pendente=${item.id}`;
-  botaoRevisar.textContent = "✏️ Revisar tudo";
+  botaoRevisar.textContent = "Revisar tudo";
   const botaoDescartar = document.createElement("button");
   botaoDescartar.type = "button";
   botaoDescartar.className = "botao";
-  botaoDescartar.textContent = "🗑 Descartar";
+  botaoDescartar.textContent = "Descartar";
   botaoDescartar.onclick = () => descartarOS(item.id, cartao);
   acoes.append(botaoAgenda, botaoRevisar, botaoDescartar);
   cartao.appendChild(acoes);
@@ -145,7 +145,7 @@ async function confirmarOS(id, cartao, ajustes, botao) {
     return;
   }
   const s = resultado.dados.servico;
-  mostrarToast(`✅ Na agenda: ${s.data} · ${s.periodo}${s.tecnico ? " · " + s.tecnico : ""}`);
+  mostrarToast(`Na agenda: ${s.data} · ${s.periodo}${s.tecnico ? " · " + s.tecnico : ""}`);
   cartao.remove();
   atualizarContador();
 }
@@ -191,7 +191,7 @@ async function enviarArquivos(arquivos) {
         li.textContent = `↩ ${nome}${quem}: ignorada, ${dados.motivo}.`;
       } else {
         adicionadas++;
-        li.textContent = `✅ ${nome}: ${dados.item.campos.cliente_nome || "OS"} adicionada.`;
+        li.textContent = ` ${nome}: ${dados.item.campos.cliente_nome || "OS"} adicionada.`;
       }
     } catch (e) {
       li.textContent = `❌ ${nome}: falha de conexão.`;

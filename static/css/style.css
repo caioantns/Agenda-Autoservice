@@ -584,3 +584,170 @@ body {
 .item-servico-cliente { font-weight: 600; color: #374151; }
 .saude-banco { font-size: 0.88rem; }
 .saude-banco .aviso-banco { color: #B91C1C; font-weight: 700; }
+
+/* ============================================================
+   Novo design (2026): sóbrio, uma cor principal, ícones de linha,
+   sem gradientes nem emojis. Esta camada sobrescreve o visual
+   anterior mantendo todas as classes e comportamentos.
+   ============================================================ */
+:root {
+  --cor-primaria: #1D5C63;
+  --cor-primaria-escura: #14444A;
+  --cor-primaria-clara: #E7F0F1;
+  --cor-fundo: #F5F6F7;
+  --cor-texto: #1C2426;
+  --cor-borda: #DEE3E5;
+  --cor-sucesso: #237A4B;
+  --cor-alerta: #B3402F;
+  --status-agendado: #E3EDF5;
+  --status-agendado-txt: #2C5F8A;
+  --status-andamento: #F7ECD2;
+  --status-andamento-txt: #8A6414;
+  --status-feito: #E1EFE4;
+  --status-feito-txt: #237A4B;
+  --status-cancelado: #E8EAEB;
+  --status-cancelado-txt: #5C6668;
+  --status-frustrado: #F6E0DB;
+  --status-frustrado-txt: #9C4034;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Ícones SVG de linha */
+.icone { width: 20px; height: 20px; flex-shrink: 0; }
+.nav-icone { width: 22px; height: 22px; }
+.botao-icone { display: inline-flex; align-items: center; justify-content: center; color: #55636B; }
+.botao-icone .icone { width: 19px; height: 19px; }
+.atalho-mapa { color: var(--cor-primaria); }
+.atalho-mapa .icone { width: 18px; height: 18px; }
+.ponto { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.ponto-verde { background: #2E9E5B; }
+.ponto-azul { background: #2C7FB8; }
+.ponto-ambar { background: #D9A441; }
+
+/* Cabeçalho claro, sem faixa colorida */
+.topo {
+  background: rgba(255, 255, 255, 0.96);
+  color: var(--cor-texto);
+  border-bottom: 1px solid var(--cor-borda);
+  padding: 10px 16px;
+}
+.topo-titulo { font-size: 1rem; letter-spacing: -0.01em; }
+.topo-titulo-link, .topo-titulo-link:visited, .topo-titulo-link:hover { color: var(--cor-texto); }
+.topo-sair { color: #66737A; opacity: 1; font-weight: 600; }
+.topo-logo { height: 30px; width: 30px; border-radius: 7px; }
+
+.conteudo { padding: 16px 14px 20px; }
+.titulo-pagina {
+  color: var(--cor-texto); font-size: 1.35rem; letter-spacing: -0.02em;
+  margin: 2px 0 16px;
+}
+
+/* Navegação inferior: ativa ganha fundo suave da cor principal */
+.nav-inferior { padding-bottom: env(safe-area-inset-bottom); }
+.nav-item { padding: 7px 0 8px; gap: 3px; color: #7A868C; font-size: 0.68rem; }
+.nav-item.ativo { color: var(--cor-primaria); font-weight: 700; }
+.nav-item.ativo .nav-icone {
+  background: var(--cor-primaria-clara); border-radius: 999px;
+  padding: 3px 12px; width: 46px; height: 28px;
+}
+
+/* Cartões e botões mais retos, sem sombra pesada */
+.cartao { border-radius: 10px; padding: 14px; margin-bottom: 12px; box-shadow: none; }
+.botao { border-radius: 8px; padding: 11px 14px; font-weight: 600; }
+.botao:active { transform: none; background: #EEF2F3; }
+.botao-primario:active { background: var(--cor-primaria-escura); }
+.botao-perigo { background: white; border-color: #E3B7AF; color: var(--cor-alerta); }
+.botao-perigo:active { background: #FAEEEA; }
+.campo label { color: #4B585E; }
+.campo input, .campo select, .campo textarea { border-radius: 8px; padding: 10px 11px; }
+.campo input:focus, .campo select:focus, .campo textarea:focus {
+  outline: none; border-color: var(--cor-primaria);
+  box-shadow: 0 0 0 3px var(--cor-primaria-clara);
+}
+.toast { background: #243236; border-radius: 8px; }
+.chip-info { border-radius: 999px; }
+.chip-status { padding: 3px 10px; font-size: 0.74rem; letter-spacing: 0.01em; }
+
+/* Placa como plaquinha monoespaçada */
+.placa {
+  display: inline-block; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+  color: #243236; background: #EDF1F2; border: 1px solid #C9D4D8;
+  border-radius: 4px; padding: 1px 6px; margin-left: 6px; vertical-align: 1px;
+  white-space: nowrap;
+}
+
+/* Agenda */
+.calendario-titulo { color: var(--cor-texto); }
+.dia-celula { background: transparent; border-radius: 8px; }
+.dia-celula.hoje { border-color: var(--cor-primaria); color: var(--cor-primaria); }
+.dia-celula.selecionado { background: var(--cor-primaria); }
+.servico-acordeao { border-radius: 10px; }
+.servico-acordeao.aberto { border-color: #9FC0C4; box-shadow: none; }
+.servico-acordeao.aberto .item-servico { background: #F2F7F7; }
+.item-servico { padding: 11px 12px; }
+.item-servico:active { background: #F2F7F7; }
+.item-servico-titulo { font-size: 0.92rem; letter-spacing: -0.01em; }
+.item-servico-cliente { color: #37434A; font-weight: 600; }
+#painel-detalhe { background: #FAFBFB; }
+.botao-status-opcao { border-radius: 999px; }
+.botao-mapa { background: white; border-color: var(--cor-borda); color: var(--cor-primaria-escura); }
+.whatsapp-titulo { color: #4B585E; }
+.botao-whatsapp { background: #EDF7F0; border-color: #B9DEC6; color: #1E7A46; }
+
+/* Início: saudação simples, sem bloco gradiente */
+.home-wrap { gap: 14px; }
+.home-hero {
+  background: transparent; color: var(--cor-texto); box-shadow: none;
+  padding: 4px 2px 0; border-radius: 0;
+}
+.home-saudacao { font-size: 1.45rem; letter-spacing: -0.02em; }
+.home-data { color: #66737A; opacity: 1; font-size: 0.88rem; margin-top: 2px; }
+.stat-chip { border-radius: 10px; padding: 11px 12px; gap: 9px; }
+.stat-chip-icone { display: inline-flex; color: var(--cor-primaria); font-size: 0; }
+.stat-chip-icone .icone { width: 20px; height: 20px; }
+.stat-chip-valor { color: var(--cor-texto); font-size: 1.1rem; }
+.home-cards { gap: 0; background: white; border: 1px solid var(--cor-borda); border-radius: 10px; overflow: hidden; }
+.card-acesso {
+  border: 0; border-bottom: 1px solid var(--cor-borda); border-radius: 0;
+  box-shadow: none; padding: 13px 14px; gap: 12px;
+}
+.card-acesso:last-child { border-bottom: 0; }
+.card-acesso:active { background: #F2F7F7; transform: none; box-shadow: none; }
+.card-acesso-icone {
+  width: 38px; height: 38px; border-radius: 9px; font-size: 0;
+  background: var(--cor-primaria-clara); color: var(--cor-primaria);
+}
+.card-acesso-icone .icone { width: 20px; height: 20px; }
+.card-acesso-badge { background: #C2543F; }
+.lista-hoje h3 { font-size: 0.98rem; letter-spacing: -0.01em; }
+@media (min-width: 560px) {
+  .home-cards { display: flex; }
+}
+
+/* Listas (estoque, usuários, resumo, OS novas) */
+.item-equipamento, .item-usuario, .cartao-tecnico { border-radius: 10px; padding: 13px 14px; }
+.item-equipamento:active, .item-usuario:active { background: #F2F7F7; }
+.cartao-tecnico-valor { color: var(--cor-texto); }
+.total-mes { background: var(--cor-primaria-clara); }
+.total-mes strong { color: var(--cor-primaria-escura); }
+.subaba-item { border-radius: 999px; }
+.escolha-empresa { background: var(--cor-primaria-clara); }
+.importar-os { background: white; border-color: #9FC0C4; }
+.importar-os-texto small { color: #66737A; }
+.os-nova-obs { background: #F5F7F7; }
+.modal-conteudo { border-radius: 14px 14px 0 0; }
+.modal-conteudo h3 { color: var(--cor-texto); }
+
+/* Login sem gradiente */
+.pagina-login { background: var(--cor-fundo); }
+.cartao-login {
+  border: 1px solid var(--cor-borda); border-radius: 14px;
+  box-shadow: 0 4px 18px rgba(28, 36, 38, 0.07);
+}
+.cartao-login h1 { color: var(--cor-texto); letter-spacing: -0.01em; }

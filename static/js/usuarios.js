@@ -114,7 +114,7 @@ async function salvarUsuario() {
     return;
   }
 
-  mostrarToast(usuarioEditandoId ? "✅ Usuário atualizado!" : "✅ Usuário criado!");
+  mostrarToast(usuarioEditandoId ? "Usuário atualizado!" : "Usuário criado!");
   fecharModalUsuario();
   await carregarUsuarios();
 }
@@ -128,7 +128,7 @@ async function excluirUsuarioAtual() {
     mostrarToast(resultado.dados.erro || "Erro ao excluir.", "erro");
     return;
   }
-  mostrarToast("🗑 Usuário excluído.");
+  mostrarToast("Usuário excluído.");
   fecharModalUsuario();
   await carregarUsuarios();
 }
