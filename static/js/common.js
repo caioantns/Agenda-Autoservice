@@ -303,14 +303,11 @@ function mensagensWhatsApp(servico) {
   const saudacao = nome ? `Olá, ${nome}!` : "Olá!";
   const tipo = (servico.tipo_servico || "serviço").toLowerCase();
   const empresa = servico.empresa ? `pela ${servico.empresa}` : "";
-  const veiculo = [servico.veiculo, servico.placa].filter(Boolean).join(" · ");
   const confirmar = `${saudacao} Tudo bem? ${apresentacaoTecnico(servico)}. ` +
     `Estou confirmando seu atendimento de ${tipo}${empresa} ${quandoServico(servico)}.` +
     (servico.endereco ? `O endereço é ${servico.endereco}, correto?` : "");
-  const aCaminho = `${saudacao} ${apresentacaoTecnico(servico)}. ` +
-    `Estou a caminho para o serviço de ${tipo}${veiculo ? `do veículo ${veiculo}` : ""}. Chego em breve.`;
-  const cheguei = `${saudacao} ${apresentacaoTecnico(servico)}. ` +
-    `Já cheguei ao local para o serviço de ${tipo}. Pode me atender?`;
+  const aCaminho = "Obrigado pela confirmação! Já estou a caminho do endereço. Chego em breve.";
+  const cheguei = "Oi, já estou aqui no local. Estou aqui na guarda para fazer o atendimento.";
   return [
     { rotulo: "Confirmar", texto: confirmar },
     { rotulo: "A caminho", texto: aCaminho },
