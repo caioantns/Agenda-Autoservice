@@ -50,7 +50,7 @@ function irParaHoje() {
 }
 
 async function desenharCalendario() {
-  document.getElementById("calendario-mes-ano").textContent = `${NOMES_MES[mesAtual - 1]} ${anoAtual}`;
+  document.getElementById("calendario-mes-ano").textContent = `${NOMES_MES[mesAtual - 1]} de ${anoAtual}`;
 
   const resumoMes = await apiGet(`/api/agenda/mes/${anoAtual}/${mesAtual}?tecnico=${encodeURIComponent(tecnicoFiltro())}`);
 
@@ -75,14 +75,12 @@ async function desenharCalendario() {
     if (dia === diaSelecionado) celula.classList.add("selecionado");
 
     const info = resumoMes[dia];
-    if (info) {
-      if (info.situacao === "pendente") celula.classList.add("tem-pendente");
-      else if (info.situacao === "cancelado") celula.classList.add("tem-cancelado");
-      else if (info.situacao === "frustrado") celula.classList.add("tem-frustrado");
-      else celula.classList.add("tem-feito");
-    }
-
-    celula.innerHTML = `<span class="dia-numero">${dia}</span>` + (info ? `<span class="dia-bolinha"></span>` : "");
+    const pontinhos = info && info.status
+      ? info.status.slice(0, 3).map((st) =>
+          `<span class="dia-ponto ponto-${STATUS_CLASSES[st] || "cancelado"}"></span>`).join("")
+      : "";
+    celula.innerHTML = `<span class="dia-numero">${dia}</span>` +
+      (pontinhos ? `<span class="dia-pontos">${pontinhos}</span>` : "");
     celula.onclick = () => {
       diaSelecionado = dia;
       desenharCalendario();
@@ -95,7 +93,11 @@ async function desenharCalendario() {
 async function carregarServicosDoDia() {
   const dataUrl = formatarDataURL(diaSelecionado, mesAtual, anoAtual);
   const dataBR = formatarDataBR(diaSelecionado, mesAtual, anoAtual);
-  document.getElementById("titulo-dia-selecionado").textContent = `Serviços em ${dataBR}`;
+  const ehHojeSel = diaSelecionado === hoje.getDate() && mesAtual === hoje.getMonth() + 1 && anoAtual === hoje.getFullYear();
+  const diaSemana = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"][
+    new Date(anoAtual, mesAtual - 1, diaSelecionado).getDay()];
+  document.getElementById("titulo-dia-selecionado").textContent =
+    `${diaSemana}, ${diaSelecionado} de ${NOMES_MES[mesAtual - 1].slice(0, 3).toLowerCase()}${ehHojeSel ? " · hoje" : ""}`;
 
   const servicos = await apiGet(`/api/agenda/${dataUrl}?tecnico=${encodeURIComponent(tecnicoFiltro())}`);
   servicosDoDiaCache = servicos;
@@ -106,11 +108,35 @@ async function carregarServicosDoDia() {
   recolherPainelDetalhe();
   lista.innerHTML = "";
 
+  document.getElementById("contagem-dia").textContent =
+    servicos.length ? (servicos.length === 1 ? "1 serviço" : `${servicos.length} serviços`) : "";
   if (servicos.length === 0) {
-    lista.innerHTML = `<p class="vazio-lista">Nenhum serviço nesse dia.</p>`;
+    lista.innerHTML = `<div class="painel vazio-painel">${iconeSvg("agenda", "icone icone-grande")}<span>Nenhum serviço neste dia.</span></div>`;
     fecharDetalhe();
     return;
   }
+
+  // Agrupa por período (Manhã / Integral / Tarde), como na prévia: cada
+  // período é um painel único com as linhas separadas por divisória.
+  const ORDEM_PERIODOS = ["Manhã", "Integral", "Tarde"];
+  const grupos = ORDEM_PERIODOS
+    .map((periodo) => ({ periodo, itens: servicos.filter((s) => s.periodo === periodo) }))
+    .filter((g) => g.itens.length);
+  const semPeriodo = servicos.filter((s) => !ORDEM_PERIODOS.includes(s.periodo));
+  if (semPeriodo.length) grupos.push({ periodo: "Sem período", itens: semPeriodo });
+  const paineis = {};
+  grupos.forEach((g) => {
+    const cabecalho = document.createElement("div");
+    cabecalho.className = "cabecalho-periodo";
+    cabecalho.innerHTML = `<span>${escaparHtml(g.periodo)}</span>` +
+      `<span class="cabecalho-periodo-contagem">${g.itens.length === 1 ? "1 serviço" : g.itens.length + " serviços"}</span>` +
+      `<span class="cabecalho-periodo-linha"></span>`;
+    lista.appendChild(cabecalho);
+    const painel = document.createElement("div");
+    painel.className = "painel lista-painel";
+    lista.appendChild(painel);
+    paineis[g.periodo] = painel;
+  });
 
   servicos.forEach((s) => {
     // Cada serviço é um acordeão: o cabeçalho (item) e, quando aberto, o
@@ -124,20 +150,19 @@ async function carregarServicosDoDia() {
     item.setAttribute("role", "button");
     item.setAttribute("tabindex", "0");
     item.setAttribute("aria-expanded", "false");
-    const linhaCliente = [s.cliente_nome, s.veiculo].filter(Boolean).join(" · ");
-    const linhaLocal = [s.empresa, resumoEndereco(s.endereco), s.tecnico || "sem técnico"].filter(Boolean).join(" · ");
+    const linha2 = [s.veiculo, s.empresa].filter(Boolean).join(" · ");
+    const linha3 = [resumoEndereco(s.endereco), s.tecnico || ""].filter(Boolean).join(" · ");
     item.innerHTML = `
       <div class="item-servico-info">
-        <span class="item-servico-titulo">${escaparHtml(s.periodo || "—")} · ${escaparHtml(s.tipo_servico)}</span>
-        ${(linhaCliente || s.placa) ? `<span class="item-servico-sub item-servico-cliente">${escaparHtml(linhaCliente)}${s.placa ? ` <span class="placa">${escaparHtml(s.placa)}</span>` : ""}</span>` : ""}
-        <span class="item-servico-sub">${escaparHtml(linhaLocal)}</span>
+        <span class="item-servico-titulo"><span class="linha-servico-tipo">${escaparHtml(s.tipo_servico)}</span>${s.cliente_nome ? " · " + escaparHtml(s.cliente_nome) : ""}</span>
+        ${linha2 ? `<span class="item-servico-sub">${escaparHtml(linha2)}</span>` : ""}
+        ${linha3 ? `<span class="item-servico-sub">${escaparHtml(linha3)}</span>` : ""}
       </div>
       <div class="item-servico-lado">
-        <div class="item-servico-topo-lado">
-          <span class="chip-status ${STATUS_CLASSES[s.status]}">${escaparHtml(s.status)}</span>
-          <span class="item-servico-seta"aria-hidden="true">⌄</span>
-        </div>
+        ${placaHtml(s.placa)}
+        <span class="chip-status ${STATUS_CLASSES[s.status]}">${escaparHtml(s.status)}</span>
       </div>
+      <span class="item-servico-seta" aria-hidden="true">⌄</span>
     `;
     item.onclick = () => alternarDetalhe(s.id);
     item.onkeydown = (evento) => {
@@ -147,17 +172,8 @@ async function carregarServicosDoDia() {
       }
     };
 
-    // Atalhos rápidos de navegação direto na lista (só se tiver endereço).
-    if ((s.endereco || "").trim()) {
-      const atalhos = document.createElement("div");
-      atalhos.className = "atalhos-mapa";
-      atalhos.appendChild(criarAtalhoMapa("pin", "Abrir no Google Maps", linkGoogleMaps(s.endereco)));
-      atalhos.appendChild(criarAtalhoMapa("navegacao", "Abrir no Waze", linkWaze(s.endereco)));
-      item.querySelector(".item-servico-lado").appendChild(atalhos);
-    }
-
     acordeao.appendChild(item);
-    lista.appendChild(acordeao);
+    (paineis[s.periodo] || paineis["Sem período"]).appendChild(acordeao);
   });
 
   // Mantém o detalhe aberto se o serviço selecionado ainda estiver na lista.
@@ -228,7 +244,7 @@ function mostrarDetalhe(id, opcoes = {}) {
     if (["numero_os", "cliente_nome", "cliente_telefone", "placa", "veiculo"].includes(chave) && !servico[chave]) return;
 
     const dt = document.createElement("dt");
-    dt.textContent = rotulo + ":";
+    dt.textContent = rotulo;
     const dd = document.createElement("dd");
     if (chave === "valor") {
       dd.textContent = formatarValorReais(servico.valor);
@@ -244,8 +260,12 @@ function mostrarDetalhe(id, opcoes = {}) {
         preencherContatoTelefone(dd, servico.cliente_telefone);
       }
     }
-    dl.appendChild(dt);
-    dl.appendChild(dd);
+    if (chave === "placa" && servico.placa) dd.innerHTML = placaHtml(servico.placa, true);
+    const bloco = document.createElement("div");
+    bloco.className = "detalhe-campo" + (chave === "endereco" ? " detalhe-campo-largo" : "");
+    bloco.appendChild(dt);
+    bloco.appendChild(dd);
+    dl.appendChild(bloco);
   });
 
   atualizarNavegacaoEndereco(servico.endereco);

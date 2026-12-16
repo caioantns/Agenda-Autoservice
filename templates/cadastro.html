@@ -4,10 +4,12 @@
 
 {% block conteudo %}
 <h2 class="titulo-pagina">Novo serviço</h2>
+<p class="subtitulo-pagina">Importe a OS da empresa ou preencha na mão. Confira antes de adicionar.</p>
 
 <!-- Importar a OS da empresa (PDF ou foto): preenche o formulário abaixo para conferência -->
-<div class="cartao importar-os">
+<div class="importar-os">
   <div class="importar-os-topo">
+    <span class="importar-os-icone">{{ icone("documento") }}</span>
     <div class="importar-os-texto">
       <strong>Importar OS da empresa</strong>
       <small>
@@ -15,7 +17,7 @@
         e o formulário é preenchido. Confira antes de adicionar.
       </small>
     </div>
-    <label for="arquivo-os" class="botao botao-primario botao-importar-os">Escolher arquivo</label>
+    <label for="arquivo-os" class="botao botao-primario botao-importar-os">{{ icone("upload", "icone icone-pequeno") }} Selecionar arquivo</label>
   </div>
   <input type="file" id="arquivo-os" accept="application/pdf,image/*" class="escondido">
   {% if session.get('role') == 'admin' %}
@@ -27,15 +29,21 @@
   <ul id="importar-os-avisos" class="importar-os-avisos escondido"></ul>
 </div>
 
-<form id="form-cadastro" class="cartao formulario">
+<form id="form-cadastro" class="formulario formulario-cadastro">
+  <div class="cabecalho-periodo grupo-form"><span>Serviço</span><span class="cabecalho-periodo-linha"></span></div>
   <div class="campo">
     <label>Data</label>
     <input type="date" id="f-data" required>
   </div>
 
- <div class="campo">
+ <div class="campo campo-largo">
     <label>Período</label>
-    <select id="f-periodo" required>
+    <div class="segmentado" id="segmentado-periodo">
+      <button type="button" data-periodo="Manhã">Manhã</button>
+      <button type="button" data-periodo="Integral">Integral</button>
+      <button type="button" data-periodo="Tarde">Tarde</button>
+    </div>
+    <select id="f-periodo" required class="escondido">
       <option value="">Selecione...</option>
       <option value="Manhã">Manhã</option>
       <option value="Integral">Integral</option>
@@ -52,7 +60,7 @@
         <option value="{{ item }}">{{ item }}</option>
         {% endfor %}
       </select>
-      <button type="button" class="botao-icone" onclick="abrirGerenciarLista('tipo_servico', 'Tipo de Serviço')">⚙</button>
+      <button type="button" class="botao-icone" onclick="abrirGerenciarLista('tipo_servico', 'Tipo de Serviço')">•••</button>
     </div>
   </div>
 
@@ -65,10 +73,11 @@
         <option value="{{ item }}">{{ item }}</option>
         {% endfor %}
       </select>
-      <button type="button" class="botao-icone" onclick="abrirGerenciarLista('empresa', 'Empresa')">⚙</button>
+      <button type="button" class="botao-icone" onclick="abrirGerenciarLista('empresa', 'Empresa')">•••</button>
     </div>
   </div>
 
+  <div class="cabecalho-periodo grupo-form"><span>Cliente e veículo</span><span class="cabecalho-periodo-linha"></span></div>
   <div class="campo">
     <label>Cliente</label>
     <input type="text" id="f-cliente_nome" maxlength="150" placeholder="Nome de quem será atendido">
@@ -91,6 +100,7 @@
   </div>
 
   <!-- CEP + número + endereço: no computador ficam lado a lado numa linha inteira -->
+  <div class="cabecalho-periodo grupo-form"><span>Endereço</span><span class="cabecalho-periodo-linha"></span></div>
   <div class="campo-largo bloco-endereco">
     <div class="campo">
       <label>CEP <span class="rotulo-opcional">(opcional)</span></label>
@@ -106,6 +116,7 @@
     </div>
   </div>
 
+  <div class="cabecalho-periodo grupo-form"><span>Equipe e equipamento</span><span class="cabecalho-periodo-linha"></span></div>
   <div class="campo campo-lista" data-categoria="tecnico">
     <label>Técnico</label>
     <div class="linha-combo">
@@ -116,7 +127,7 @@
         <option value="{{ item }}">{{ item }}</option>
         {% endfor %}
       </select>
-      <button type="button" class="botao-icone" onclick="abrirGerenciarLista('tecnico', 'Técnico')">⚙</button>
+      <button type="button" class="botao-icone" onclick="abrirGerenciarLista('tecnico', 'Técnico')">•••</button>
       {% else %}
       <input type="text" id="f-tecnico" value="{{ session.get('tecnico_nome', '') }}" disabled>
       {% endif %}
@@ -157,7 +168,7 @@
   <div class="campo escondido" id="campo-equipamento-instalado">
     <label>Equipamento(s) Instalado(s) <span class="obrigatorio-se-feito">(obrigatório para marcar como Feito)</span></label>
     <div id="f-equipamentos-instalados"></div>
-    <button type="button" class="botao" onclick="criarLinhaEquipamentoInstalado('f-equipamentos-instalados', 'lista-equipamentos-empresa')">➕ Adicionar outro equipamento</button>
+    <button type="button" class="botao" onclick="criarLinhaEquipamentoInstalado('f-equipamentos-instalados', 'lista-equipamentos-empresa')">Adicionar outro equipamento</button>
   </div>
 
   <datalist id="lista-equipamentos-empresa"></datalist>
@@ -168,11 +179,26 @@
   </div>
 
   <div class="acoes-formulario">
-    <button type="submit" class="botao botao-primario botao-bloco">➕ Adicionar serviço</button>
+    <button type="submit" class="botao botao-primario botao-bloco">Adicionar serviço</button>
   </div>
 </form>
 
 <p class="dica-pagina">Para ver, editar, mudar status ou excluir serviços já cadastrados, use a aba Agenda.</p>
+<script>
+  (function () {
+    var select = document.getElementById("f-periodo");
+    var botoes = document.querySelectorAll("#segmentado-periodo button");
+    function sincronizar() {
+      botoes.forEach(function (b) { b.classList.toggle("ativo", b.dataset.periodo === select.value); });
+    }
+    botoes.forEach(function (b) {
+      b.addEventListener("click", function () { select.value = b.dataset.periodo; sincronizar(); });
+    });
+    select.addEventListener("change", sincronizar);
+    setInterval(sincronizar, 600); // reflete o período vindo da importação da OS
+    sincronizar();
+  })();
+</script>
 
 <!-- Modal de gerenciar listas (empresa / tipo / técnico) -->
 <div id="modal-lista" class="modal escondido">

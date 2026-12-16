@@ -1,19 +1,18 @@
 {% extends "base.html" %}
+{% from "_icones.html" import icone %}
 {% block titulo %}Busca - Agenda Autoservice{% endblock %}
 
 {% block conteudo %}
 <h2 class="titulo-pagina">Busca</h2>
+<p class="subtitulo-pagina">Placa, cliente, telefone, nº da OS ou equipamento. Pode digitar só um pedaço, sem acento.</p>
 
-<div class="cartao">
-  <div class="campo">
-    <label>Placa, cliente, telefone, nº da OS ou equipamento</label>
-    <div class="linha-busca">
-      <input type="search" id="campo-busca" placeholder="Ex.: ABC1D23, João, 581326..."
-             autocomplete="off" enterkeyhint="search">
-      <button type="button" class="botao botao-primario" onclick="executarBusca()">Buscar</button>
-    </div>
-    <p class="dica-campo">Pode digitar só um pedaço, sem acento. Ex.: parte da placa ou do nome do cliente.</p>
+<div class="linha-busca-pagina">
+  <div class="caixa-busca">
+    <span class="caixa-busca-icone">{{ icone("busca") }}</span>
+    <input type="search" id="campo-busca" placeholder="Ex.: RKT, Marcelo, 581326..."
+           autocomplete="off" enterkeyhint="search" aria-label="Buscar">
   </div>
+  <button type="button" class="botao botao-primario" onclick="executarBusca()">Buscar</button>
 </div>
 
 <p id="busca-status" class="busca-status"></p>

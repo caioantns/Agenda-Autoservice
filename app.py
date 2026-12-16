@@ -138,6 +138,17 @@ def usuario_atual_e_admin():
     return session.get("role") == "admin"
 
 
+@app.context_processor
+def injetar_contagem_os_novas():
+    """Contagem de OS novas para o selo da navegação (só admin)."""
+    if session.get("role") == "admin" and session.get("user_id"):
+        try:
+            return {"os_novas_count": OSPendente.query.filter_by(status="nova").count()}
+        except Exception:
+            return {"os_novas_count": 0}
+    return {"os_novas_count": 0}
+
+
 def tecnico_da_sessao():
     """Nome do técnico logado, ou None se for admin (admin não tem filtro)."""
     if session.get("role") == "admin":
@@ -475,6 +486,8 @@ def home_stats():
 
     return jsonify({
         "os_novas": os_novas,
+        "tecnicos_hoje": len({s.tecnico for s in lista_hoje if s.tecnico}),
+        "feitos_hoje": len([s for s in lista_hoje if s.status == "Feito"]),
         "servicos_hoje": servicos_hoje,
         "lista_hoje": [s.to_dict() for s in lista_hoje],
         "proximo_servico": proximo_servico,
@@ -1188,7 +1201,7 @@ def resumo_do_mes(ano, mes):
             situacao = "frustrado"
         else:
             situacao = "feito"
-        resultado[dia] = {"quantidade": len(status_list), "situacao": situacao}
+        resultado[dia] = {"quantidade": len(status_list), "situacao": situacao, "status": sorted(set(status_list))}
 
     return jsonify(resultado)
 

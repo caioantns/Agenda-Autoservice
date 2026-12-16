@@ -4,9 +4,10 @@
 
 {% block conteudo %}
 <h2 class="titulo-pagina">Agenda</h2>
+<p class="subtitulo-pagina">Toque num serviço para abrir o detalhe no próprio lugar — os demais só descem.</p>
 
-<div class="filtro-tecnico">
-  <label for="filtro-tecnico">Técnico:</label>
+<div class="filtro-tecnico{{ ' escondido' if session.get('role') != 'admin' else '' }}">
+  <label for="filtro-tecnico">Técnico</label>
   {% if session.get('role') == 'admin' %}
   <select id="filtro-tecnico" onchange="mudarFiltroTecnico()">
     <option value="Todos">Todos</option>
@@ -24,21 +25,32 @@
 
 <div class="cartao calendario-cartao">
   <div class="calendario-cabecalho">
-    <button type="button" class="botao-icone" onclick="mesAnterior()">‹</button>
     <span id="calendario-mes-ano" class="calendario-titulo"></span>
-    <button type="button" class="botao-icone" onclick="proximoMes()">›</button>
+    <span class="calendario-setas">
+      <button type="button" class="botao-icone" onclick="mesAnterior()" aria-label="Mês anterior">‹</button>
+      <button type="button" class="botao-icone" onclick="proximoMes()" aria-label="Próximo mês">›</button>
+    </span>
   </div>
   <div class="calendario-dias-semana">
     <span>D</span><span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span>
   </div>
   <div id="calendario-grade" class="calendario-grade"></div>
-  <button type="button" class="botao botao-bloco" onclick="irParaHoje()">Ir para hoje</button>
+  <div class="calendario-rodape">
+    <span class="calendario-legenda">
+      <span><span class="ponto ponto-agendado"></span>Agendado</span>
+      <span><span class="ponto ponto-andamento"></span>Em andamento</span>
+      <span><span class="ponto ponto-feito"></span>Feito</span>
+      <span><span class="ponto ponto-frustrado"></span>Frustrado</span>
+    </span>
+    <button type="button" class="botao-texto" onclick="irParaHoje()">Ir para hoje</button>
+  </div>
 </div>
 
-<div class="cartao">
-  <h3 id="titulo-dia-selecionado">Serviços do dia</h3>
-  <div id="lista-servicos-dia" class="lista-servicos"></div>
+<div class="secao-cabecalho">
+  <h3 class="secao-titulo" id="titulo-dia-selecionado">Serviços do dia</h3>
+  <span class="secao-nota" id="contagem-dia"></span>
 </div>
+<div id="lista-servicos-dia" class="lista-servicos"></div>
 
 <!-- Painel de detalhes: o JS move este painel para dentro do item clicado
      (acordeão) e o traz de volta para cá quando ele fecha. -->
@@ -50,21 +62,24 @@
   <dl id="detalhe-campos" class="lista-detalhes"></dl>
 
   <!-- Atalhos de navegação: só aparecem quando o serviço tem endereço -->
-  <div id="navegacao-endereco" class="navegacao-endereco escondido">
+  <div id="navegacao-endereco" class="bloco-detalhe escondido">
+    <span class="rotulo-bloco">Como chegar</span>
+    <div class="navegacao-endereco">
     <a id="link-google-maps" class="botao botao-mapa" target="_blank" rel="noopener">Google Maps</a>
     <a id="link-waze" class="botao botao-mapa" target="_blank" rel="noopener">Waze</a>
+    </div>
   </div>
 
   <!-- Mensagens prontas de WhatsApp: só aparecem se houver telefone -->
   <div id="whatsapp-mensagens" class="whatsapp-mensagens escondido"></div>
 
   <div class="mudar-status">
-    <label>Mudar status rápido:</label>
+    <label>Status</label>
     <div class="botoes-status" id="botoes-status-rapido"></div>
   </div>
 
   <div class="campo campo-largo">
-    <label>Observações</label>
+    <label class="rotulo-bloco">Observações</label>
     <textarea id="detalhe-observacoes" rows="3" placeholder="Nenhuma observação ainda..."></textarea>
     <button type="button" class="botao botao-primario" onclick="salvarObservacao()">Salvar observação</button>
   </div>

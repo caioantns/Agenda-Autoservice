@@ -9,6 +9,9 @@
 <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='img/favicon-32.png') }}">
 <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='img/favicon-16.png') }}">
 <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='img/favicon-180.png') }}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
 </head>
@@ -16,46 +19,81 @@
 {% from "_icones.html" import icone %}
   <header class="topo">
     <a href="{{ url_for('home') }}" class="topo-titulo-link">
-      <img src="{{ url_for('static', filename='img/logo.png') }}" alt="Agenda Autoservice" class="topo-logo">
-      <span class="topo-titulo">Agenda Autoservice</span>
+      <span class="topo-logo">{{ icone("pin") }}</span>
+      <span class="topo-textos">
+        <span class="topo-titulo">Agenda <span class="topo-titulo-azul">Autoservice</span></span>
+        <span class="topo-sub">{{ session.get('nome', '') }}{% if session.get('role') == 'admin' %} · Admin{% else %} · Técnico{% endif %}</span>
+      </span>
     </a>
-    <a href="{{ url_for('logout') }}" class="topo-sair" title="Sair">Sair</a>
+    <a href="{{ url_for('logout') }}" class="topo-sair" title="Sair">Sair {{ icone("sair", "icone icone-pequeno") }}</a>
   </header>
 
   <main class="conteudo">
     {% block conteudo %}{% endblock %}
   </main>
 
+  {% set aba_mais = aba_ativa in ('resumo', 'estoque', 'meu_estoque', 'usuarios', 'os_novas') %}
   <nav class="nav-inferior">
     <a href="{{ url_for('home') }}" class="nav-item {{ 'ativo' if aba_ativa == 'home' else '' }}">
       {{ icone("inicio", "nav-icone") }}<span>Início</span>
     </a>
-    <a href="{{ url_for('cadastro') }}" class="nav-item {{ 'ativo' if aba_ativa == 'cadastro' else '' }}">
-      {{ icone("cadastro", "nav-icone") }}<span>Cadastro</span>
-    </a>
     <a href="{{ url_for('agenda') }}" class="nav-item {{ 'ativo' if aba_ativa == 'agenda' else '' }}">
       {{ icone("agenda", "nav-icone") }}<span>Agenda</span>
+    </a>
+    <a href="{{ url_for('cadastro') }}" class="nav-item {{ 'ativo' if aba_ativa == 'cadastro' else '' }}">
+      {{ icone("arquivo-mais", "nav-icone") }}<span>Cadastro</span>
     </a>
     <a href="{{ url_for('busca') }}" class="nav-item {{ 'ativo' if aba_ativa == 'busca' else '' }}">
       {{ icone("busca", "nav-icone") }}<span>Busca</span>
     </a>
-    <a href="{{ url_for('resumo') }}" class="nav-item {{ 'ativo' if aba_ativa == 'resumo' else '' }}">
-      {{ icone("resumo", "nav-icone") }}<span>Resumo</span>
-    </a>
-    {% if session.get('role') != 'admin' %}
-    <a href="{{ url_for('meu_estoque_pagina') }}" class="nav-item {{ 'ativo' if aba_ativa == 'meu_estoque' else '' }}">
-      {{ icone("estoque", "nav-icone") }}<span>Meu estoque</span>
-    </a>
-    {% endif %}
-    {% if session.get('role') == 'admin' %}
-    <a href="{{ url_for('estoque') }}" class="nav-item {{ 'ativo' if aba_ativa == 'estoque' else '' }}">
-      {{ icone("estoque", "nav-icone") }}<span>Estoque</span>
-    </a>
-    <a href="{{ url_for('usuarios_pagina') }}" class="nav-item {{ 'ativo' if aba_ativa == 'usuarios' else '' }}">
-      {{ icone("usuarios", "nav-icone") }}<span>Usuários</span>
-    </a>
-    {% endif %}
+    <button type="button" class="nav-item {{ 'ativo' if aba_mais else '' }}" onclick="abrirFolhaMais()" aria-haspopup="true">
+      <span class="nav-icone-wrap">{{ icone("mais", "nav-icone") }}{% if os_novas_count %}<span class="nav-badge">{{ os_novas_count }}</span>{% endif %}</span><span>Mais</span>
+    </button>
   </nav>
+
+  <!-- Folha "Mais": agrupa as telas que não cabem na navegação principal -->
+  <div id="folha-mais-fundo" class="folha-fundo escondido" onclick="fecharFolhaMais()"></div>
+  <div id="folha-mais" class="folha-mais escondido" role="dialog" aria-label="Mais opções">
+    <div class="folha-alca"></div>
+    <h3 class="folha-titulo">Mais</h3>
+    <div class="lista-atalhos">
+      {% if session.get('role') == 'admin' %}
+      <a class="atalho-linha" href="{{ url_for('os_novas_pagina') }}">
+        <span class="atalho-icone">{{ icone("caixa") }}</span>
+        <span class="atalho-textos"><span class="atalho-titulo">OS novas{% if os_novas_count %} <span class="badge-contagem">{{ os_novas_count }}</span>{% endif %}</span>
+        <span class="atalho-desc">Conferir OS recebidas e mandar para a agenda</span></span>
+        {{ icone("chevron", "icone atalho-seta") }}
+      </a>
+      {% else %}
+      <a class="atalho-linha" href="{{ url_for('meu_estoque_pagina') }}">
+        <span class="atalho-icone">{{ icone("estoque") }}</span>
+        <span class="atalho-textos"><span class="atalho-titulo">Meu estoque</span>
+        <span class="atalho-desc">Equipamentos que estão com você</span></span>
+        {{ icone("chevron", "icone atalho-seta") }}
+      </a>
+      {% endif %}
+      <a class="atalho-linha" href="{{ url_for('resumo') }}">
+        <span class="atalho-icone">{{ icone("resumo") }}</span>
+        <span class="atalho-textos"><span class="atalho-titulo">Resumo</span>
+        <span class="atalho-desc">Faturamento e serviços feitos por técnico</span></span>
+        {{ icone("chevron", "icone atalho-seta") }}
+      </a>
+      {% if session.get('role') == 'admin' %}
+      <a class="atalho-linha" href="{{ url_for('estoque') }}">
+        <span class="atalho-icone">{{ icone("estoque") }}</span>
+        <span class="atalho-textos"><span class="atalho-titulo">Estoque</span>
+        <span class="atalho-desc">Equipamentos disponíveis, utilizados e indisponíveis</span></span>
+        {{ icone("chevron", "icone atalho-seta") }}
+      </a>
+      <a class="atalho-linha" href="{{ url_for('usuarios_pagina') }}">
+        <span class="atalho-icone">{{ icone("usuarios") }}</span>
+        <span class="atalho-textos"><span class="atalho-titulo">Usuários</span>
+        <span class="atalho-desc">Gerenciar contas de acesso da equipe</span></span>
+        {{ icone("chevron", "icone atalho-seta") }}
+      </a>
+      {% endif %}
+    </div>
+  </div>
 
   <div id="toast" class="toast"></div>
 

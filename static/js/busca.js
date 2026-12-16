@@ -10,72 +10,52 @@ function linkAgendaDoServico(s) {
   return `/agenda?data=${encodeURIComponent(dataUrl)}&servico=${s.id}`;
 }
 
+function dataExtensoCurta(dataBR) {
+  const [d, m, a] = (dataBR || "").split("/").map(Number);
+  if (!d || !m || !a) return dataBR || "";
+  const dias = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+  const meses = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+  return `${dias[new Date(a, m - 1, d).getDay()]}, ${d} de ${meses[m - 1]}`;
+}
+
 function cartaoResultadoServico(s) {
-  const cartao = document.createElement("div");
-  cartao.className = "cartao resultado-busca";
-
-  const topo = document.createElement("div");
-  topo.className = "resultado-busca-topo";
-  topo.innerHTML = `
-    <span class="resultado-busca-titulo">${escaparHtml(s.data)} · ${escaparHtml(s.periodo || "—")} · ${escaparHtml(s.tipo_servico)}</span>
-    <span class="chip-status ${STATUS_CLASSES[s.status] || ""}">${escaparHtml(s.status)}</span>`;
-  cartao.appendChild(topo);
-
-  const linhas = [
-    [s.cliente_nome, s.veiculo].filter(Boolean).join(" · "),
-    [s.empresa, s.numero_os ? `OS ${s.numero_os}` : "", s.tecnico || "sem técnico"].filter(Boolean).join(" · "),
-    s.endereco || "",
-    s.cliente_telefone || "",
-  ].filter(Boolean);
-  linhas.forEach((linha, indice) => {
-    const p = document.createElement("p");
-    p.className = "resultado-busca-linha";
-    p.textContent = linha;
-    if (indice === 0 && s.placa) {
-      const placa = document.createElement("span");
-      placa.className = "placa";
-      placa.textContent = s.placa;
-      p.append(" ", placa);
-    }
-    cartao.appendChild(p);
-  });
-
-  const acoes = document.createElement("div");
-  acoes.className = "acoes-detalhe resultado-busca-acoes";
-  const abrir = document.createElement("a");
-  abrir.className = "botao botao-primario";
-  abrir.href = linkAgendaDoServico(s);
-  abrir.textContent = "Abrir na agenda";
-  acoes.appendChild(abrir);
-  if ((s.endereco || "").trim()) {
-    const maps = document.createElement("a");
-    maps.className = "botao";
-    maps.href = linkMapa(s.endereco);
-    maps.target = "_blank";
-    maps.rel = "noopener";
-    maps.textContent = "Maps";
-    acoes.appendChild(maps);
-  }
-  cartao.appendChild(acoes);
-
+  const item = document.createElement("div");
+  item.className = "resultado-item";
+  const linha2 = [s.veiculo, s.empresa, s.numero_os ? `OS ${s.numero_os}` : ""].filter(Boolean).join(" · ");
+  const linha3 = [resumoEndereco(s.endereco), s.tecnico || ""].filter(Boolean).join(" · ");
+  item.innerHTML = `
+    <a class="linha-servico" href="${linkAgendaDoServico(s)}">
+      <span class="linha-servico-info">
+        <span class="resultado-data">${escaparHtml(dataExtensoCurta(s.data))}${s.periodo ? " · " + escaparHtml(s.periodo) : ""}</span>
+        <span class="linha-servico-titulo"><span class="linha-servico-tipo">${escaparHtml(s.tipo_servico)}</span>${s.cliente_nome ? " · " + escaparHtml(s.cliente_nome) : ""}</span>
+        ${linha2 ? `<span class="linha-servico-sub">${escaparHtml(linha2)}</span>` : ""}
+        ${linha3 ? `<span class="linha-servico-sub">${escaparHtml(linha3)}</span>` : ""}
+      </span>
+      <span class="linha-servico-lado">
+        ${placaHtml(s.placa)}
+        <span class="chip-status ${STATUS_CLASSES[s.status] || ""}">${escaparHtml(s.status)}</span>
+      </span>
+    </a>`;
   const whatsapp = document.createElement("div");
-  whatsapp.className = "whatsapp-mensagens";
+  whatsapp.className = "whatsapp-mensagens resultado-whatsapp";
   montarBotoesWhatsApp(whatsapp, s);
-  cartao.appendChild(whatsapp);
-
-  return cartao;
+  if (!whatsapp.classList.contains("escondido")) item.appendChild(whatsapp);
+  return item;
 }
 
 function cartaoResultadoEquipamento(e) {
-  const cartao = document.createElement("div");
-  cartao.className = "cartao resultado-busca";
-  cartao.innerHTML = `
-    <div class="resultado-busca-topo">
-      <span class="resultado-busca-titulo">${escaparHtml(e.codigo)}</span>
-      <span class="chip-status">${escaparHtml(e.status)}</span>
-    </div>
-    <p class="resultado-busca-linha">${escaparHtml([e.empresa, e.modelo, e.tecnico ? `com ${e.tecnico}` : ""].filter(Boolean).join(" · "))}</p>`;
-  return cartao;
+  const item = document.createElement("div");
+  item.className = "resultado-item";
+  item.innerHTML = `
+    <div class="linha-servico">
+      <span class="linha-servico-info">
+        <span class="resultado-data">Equipamento</span>
+        <span class="linha-servico-titulo"><span class="linha-servico-tipo">${escaparHtml(e.codigo)}</span></span>
+        <span class="linha-servico-sub">${escaparHtml([e.empresa, e.modelo, e.tecnico ? `com ${e.tecnico}` : ""].filter(Boolean).join(" · "))}</span>
+      </span>
+      <span class="linha-servico-lado"><span class="chip-status">${escaparHtml(e.status)}</span></span>
+    </div>`;
+  return item;
 }
 
 async function executarBusca() {
@@ -89,12 +69,15 @@ async function executarBusca() {
   try {
     const dados = await apiGet(`/api/buscar?q=${encodeURIComponent(termo)}`);
     resultadosBusca.innerHTML = "";
-    dados.servicos.forEach((s) => resultadosBusca.appendChild(cartaoResultadoServico(s)));
-    dados.equipamentos.forEach((e) => resultadosBusca.appendChild(cartaoResultadoEquipamento(e)));
+    const painel = document.createElement("div");
+    painel.className = "painel lista-painel";
+    dados.servicos.forEach((s) => painel.appendChild(cartaoResultadoServico(s)));
+    dados.equipamentos.forEach((e) => painel.appendChild(cartaoResultadoEquipamento(e)));
+    if (painel.children.length) resultadosBusca.appendChild(painel);
     const total = dados.servicos.length + dados.equipamentos.length;
     statusBusca.textContent = total
-      ? `${dados.servicos.length} serviço(s)${dados.equipamentos.length ? `e ${dados.equipamentos.length} equipamento(s)` : ""} encontrado(s).`
-      : `Nada encontrado para "${termo}".`;
+      ? `${total} ${total === 1 ? "resultado" : "resultados"} para “${termo}”`
+      : `Nada encontrado para “${termo}”.`;
   } catch (e) {
     statusBusca.textContent = "Erro ao buscar. Tente de novo.";
   }

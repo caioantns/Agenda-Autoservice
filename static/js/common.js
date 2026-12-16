@@ -334,7 +334,7 @@ function montarBotoesWhatsApp(container, servico) {
   container.classList.remove("escondido");
   const titulo = document.createElement("span");
   titulo.className = "whatsapp-titulo";
-  titulo.textContent = "WhatsApp com mensagem pronta:";
+  titulo.textContent = "WhatsApp — mensagem pronta";
   container.appendChild(titulo);
   const linha = document.createElement("div");
   linha.className = "whatsapp-botoes";
@@ -344,7 +344,7 @@ function montarBotoesWhatsApp(container, servico) {
     a.href = linkWhatsApp(servico, texto);
     a.target = "_blank";
     a.rel = "noopener";
-    a.textContent = rotulo;
+    a.innerHTML = iconeSvg("mensagem", "icone icone-pequeno") + "<span>" + escaparHtml(rotulo) + "</span>";
     linha.appendChild(a);
   });
   container.appendChild(linha);
@@ -364,10 +364,34 @@ const ICONES_SVG = {
   pin: '<path d="M12 21s-7-6.1-7-11a7 7 0 1 1 14 0c0 4.9-7 11-7 11z"/><circle cx="12"cy="10"r="2.6"/>',
   navegacao: '<path d="M21 3 10.5 13.5"/><path d="M21 3l-6.8 18-3.7-7.5L3 9.8z"/>',
   relogio: '<circle cx="12"cy="12"r="9"/><path d="M12 7v5l3.5 2"/>',
+  mais: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+  sair: '<path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"/><path d="m16 17 5-5-5-5M21 12H9"/>',
+  alerta: '<path d="M12 3 2.5 20h19z"/><path d="M12 10v4M12 17.5h.01"/>',
+  chevron: '<path d="m9 6 6 6-6 6"/>',
+  mensagem: '<path d="M21 12a8 8 0 0 1-8 8H4l2.3-2.9A8 8 0 1 1 21 12z"/>',
+  "arquivo-mais": '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M12 11v6M9 14h6"/>',
+  upload: '<path d="M12 16V5M7 9l5-5 5 5"/><path d="M4 20h16"/>',
   empresa: '<path d="M5 21V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v16"/><path d="M15 10h3a1 1 0 0 1 1 1v10"/><path d="M3 21h18M8.5 8h3M8.5 12h3M8.5 16h3"/>',
 };
 function iconeSvg(nome, classe = "icone") {
   return `<svg class="${classe}"viewBox="0 0 24 24"fill="none"stroke="currentColor" ` +
     `stroke-width="1.8"stroke-linecap="round"stroke-linejoin="round"aria-hidden="true">` +
     `${ICONES_SVG[nome] || ""}</svg>`;
+}
+
+// Plaquinha estilo Mercosul (faixa azul "BR" + placa em mono), igual à prévia.
+function placaHtml(placa, grande = false) {
+  if (!placa) return "";
+  return `<span class="placa${grande ? " placa-grande" : ""}"><span class="placa-faixa">BR</span>` +
+    `<span class="placa-numero">${escaparHtml(placa)}</span></span>`;
+}
+
+// --- Folha "Mais" da navegação inferior ---
+function abrirFolhaMais() {
+  document.getElementById("folha-mais").classList.remove("escondido");
+  document.getElementById("folha-mais-fundo").classList.remove("escondido");
+}
+function fecharFolhaMais() {
+  document.getElementById("folha-mais").classList.add("escondido");
+  document.getElementById("folha-mais-fundo").classList.add("escondido");
 }
