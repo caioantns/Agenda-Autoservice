@@ -7,6 +7,43 @@ let anoAtual = hoje.getFullYear();
 let diaSelecionado = hoje.getDate();
 let servicoSelecionadoId = null;
 let servicosDoDiaCache = [];
+// Abas por status dentro do dia: abre em Pendentes, para ver logo o que falta.
+let abaStatusAtual = "pendentes";
+let ajustarAbaParaServicoParam = false;
+const ABAS_STATUS = [
+  { id: "todas", rotulo: "Todas", status: null, vazio: "Nenhum serviço neste dia." },
+  { id: "pendentes", rotulo: "Pendentes", status: ["Agendado", "Em andamento"], vazio: "Nenhuma OS pendente neste dia." },
+  { id: "finalizadas", rotulo: "Finalizadas", status: ["Finalizada"], vazio: "Nenhuma OS finalizada neste dia." },
+  { id: "canceladas", rotulo: "Canceladas", status: ["Cancelado"], vazio: "Nenhuma OS cancelada neste dia." },
+  { id: "frustradas", rotulo: "Frustradas", status: ["Frustrado"], vazio: "Nenhuma OS frustrada neste dia." },
+];
+
+function servicosDaAba(servicos, abaId = abaStatusAtual) {
+  const aba = ABAS_STATUS.find((a) => a.id === abaId);
+  if (!aba || !aba.status) return servicos;
+  return servicos.filter((s) => aba.status.includes(s.status));
+}
+
+function desenharAbasStatus() {
+  const container = document.getElementById("abas-status-dia");
+  if (!container) return;
+  container.innerHTML = "";
+  ABAS_STATUS.forEach((aba) => {
+    const quantidade = servicosDaAba(servicosDoDiaCache, aba.id).length;
+    const botao = document.createElement("button");
+    botao.type = "button";
+    botao.className = "aba-status" + (aba.id === abaStatusAtual ? " ativa" : "");
+    botao.setAttribute("role", "tab");
+    botao.setAttribute("aria-selected", aba.id === abaStatusAtual ? "true" : "false");
+    botao.innerHTML = `${escaparHtml(aba.rotulo)} <strong>${quantidade}</strong>`;
+    botao.onclick = () => {
+      abaStatusAtual = aba.id;
+      desenharAbasStatus();
+      desenharListaServicosDoDia();
+    };
+    container.appendChild(botao);
+  });
+}
 
 const NOMES_MES = [
   "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
@@ -102,6 +139,24 @@ async function carregarServicosDoDia() {
   const servicos = await apiGet(`/api/agenda/${dataUrl}?tecnico=${encodeURIComponent(tecnicoFiltro())}`);
   servicosDoDiaCache = servicos;
 
+  // Vindo da busca/Início para uma OS específica: abre na aba dela, para o
+  // detalhe não ficar escondido atrás do filtro de status.
+  if (ajustarAbaParaServicoParam && servicoSelecionadoId) {
+    const alvo = servicos.find((s) => s.id === servicoSelecionadoId);
+    if (alvo) {
+      const abaAlvo = ABAS_STATUS.find((a) => a.status && a.status.includes(alvo.status));
+      if (abaAlvo) abaStatusAtual = abaAlvo.id;
+    }
+    ajustarAbaParaServicoParam = false;
+  }
+
+  desenharAbasStatus();
+  desenharListaServicosDoDia();
+}
+
+function desenharListaServicosDoDia() {
+  const servicosTodos = servicosDoDiaCache;
+  const servicos = servicosDaAba(servicosTodos);
   const lista = document.getElementById("lista-servicos-dia");
   // O painel de detalhes mora dentro do item aberto (acordeão); antes de
   // reconstruir a lista, ele volta para o lugar de origem para não ser apagado.
@@ -109,9 +164,13 @@ async function carregarServicosDoDia() {
   lista.innerHTML = "";
 
   document.getElementById("contagem-dia").textContent =
-    servicos.length ? (servicos.length === 1 ? "1 serviço" : `${servicos.length} serviços`) : "";
+    servicosTodos.length ? (servicosTodos.length === 1 ? "1 serviço" : `${servicosTodos.length} serviços`) : "";
   if (servicos.length === 0) {
-    lista.innerHTML = `<div class="painel vazio-painel">${iconeSvg("agenda", "icone icone-grande")}<span>Nenhum serviço neste dia.</span></div>`;
+    const aba = ABAS_STATUS.find((a) => a.id === abaStatusAtual);
+    const mensagem = servicosTodos.length === 0
+      ? "Nenhum serviço neste dia."
+      : (aba ? aba.vazio : "Nenhum serviço nesta aba neste dia.");
+    lista.innerHTML = `<div class="painel vazio-painel">${iconeSvg("agenda", "icone icone-grande")}<span>${escaparHtml(mensagem)}</span></div>`;
     fecharDetalhe();
     return;
   }
@@ -275,7 +334,7 @@ function mostrarDetalhe(id, opcoes = {}) {
 
   const botoesStatus = document.getElementById("botoes-status-rapido");
   botoesStatus.innerHTML = "";
-  ["Agendado", "Em andamento", "Feito", "Frustrado", "Cancelado"].forEach((st) => {
+  ["Agendado", "Em andamento", "Finalizada", "Frustrado", "Cancelado"].forEach((st) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "botao-status-opcao" + (st === servico.status ? "ativo" : "");
@@ -378,9 +437,9 @@ async function mudarStatusRapido(id, novoStatus) {
   if (!resultado.ok) {
     if (resultado.dados.precisa_equipamento) {
       mostrarToast(resultado.dados.erro, "erro");
-      // Abre a edição já com o status que a pessoa tentou colocar (Feito), em vez
+      // Abre a edição já com o status que a pessoa tentou colocar (Finalizada), em vez
       // do status antigo do serviço — assim ela só precisa preencher o
-      // equipamento e salvar, sem ter que selecionar "Feito"de novo.
+      // equipamento e salvar, sem ter que selecionar "Finalizada"de novo.
       abrirEdicao(novoStatus);
       return;
     }
@@ -440,7 +499,7 @@ function abrirEdicao(statusForcado) {
   });
   selecionarComFallback("e-tecnico", servico.tecnico || "");
   // Se veio de uma tentativa de "Mudar status rápido"que foi barrada por falta
-  // de equipamento, abre a edição já com o status desejado (ex: Feito), em vez
+  // de equipamento, abre a edição já com o status desejado (ex: Finalizada), em vez
   // do status antigo do serviço.
   document.getElementById("e-status").value = statusForcado || servico.status;
   document.getElementById("e-valor").value = String(servico.valor || 0).replace(".", ",");
@@ -459,8 +518,8 @@ function abrirEdicao(statusForcado) {
   document.getElementById("modal-edicao").classList.remove("escondido");
 
   // Foca direto no campo de equipamento que falta, pra agilizar quem só veio
-  // aqui porque tentou marcar como Feito e faltou informar o equipamento.
-  if (statusForcado === "Feito") {
+  // aqui porque tentou marcar como Finalizada e faltou informar o equipamento.
+  if (statusForcado === "Finalizada") {
     setTimeout(() => {
       if (tipoEhInstalacao(servico.tipo_servico) && (!servico.equipamento_instalado_codigos || servico.equipamento_instalado_codigos.length === 0)) {
         const primeiroInput = document.querySelector("#e-equipamentos-instalados .input-equipamento-instalado");
@@ -544,25 +603,25 @@ async function salvarEdicao() {
   const houveTrocaTexto = document.getElementById("e-houve-troca-equipamento").value;
   const houveTrocaEquipamento = houveTrocaTexto === "" ? null : houveTrocaTexto === "true";
 
-  if (status === "Feito" && tipoEhRetirada(tipoServico) && !equipamentoRetirado) {
-    mostrarToast("Para marcar como Feito, informe o ID do equipamento retirado.", "erro");
+  if (status === "Finalizada" && tipoEhRetirada(tipoServico) && !equipamentoRetirado) {
+    mostrarToast("Para marcar como Finalizada, informe o ID do equipamento retirado.", "erro");
     return;
   }
-  if (status === "Feito" && tipoEhInstalacao(tipoServico) && equipamentosInstalados.length === 0) {
-    mostrarToast("Para marcar como Feito, informe o ID do equipamento instalado.", "erro");
+  if (status === "Finalizada" && tipoEhInstalacao(tipoServico) && equipamentosInstalados.length === 0) {
+    mostrarToast("Para marcar como Finalizada, informe o ID do equipamento instalado.", "erro");
     return;
   }
-  if (status === "Feito" && tipoEhManutencao(tipoServico)) {
+  if (status === "Finalizada" && tipoEhManutencao(tipoServico)) {
     if (houveTrocaEquipamento === null) {
       mostrarToast("Antes de concluir, informe se houve troca de equipamento.", "erro");
       return;
     }
     if (houveTrocaEquipamento === true && !equipamentoRetirado) {
-      mostrarToast("Para marcar como Feito, informe o ID do equipamento retirado.", "erro");
+      mostrarToast("Para marcar como Finalizada, informe o ID do equipamento retirado.", "erro");
       return;
     }
     if (houveTrocaEquipamento === true && equipamentosInstalados.length === 0) {
-      mostrarToast("Para marcar como Feito, informe o ID do equipamento instalado.", "erro");
+      mostrarToast("Para marcar como Finalizada, informe o ID do equipamento instalado.", "erro");
       return;
     }
   }
@@ -641,7 +700,10 @@ async function excluirServico() {
     anoAtual = Number(partes[3]);
   }
   const servicoParam = Number(parametros.get("servico"));
-  if (servicoParam) servicoSelecionadoId = servicoParam;
+  if (servicoParam) {
+    servicoSelecionadoId = servicoParam;
+    ajustarAbaParaServicoParam = true;
+  }
   await carregarProximos7Dias();
   await desenharCalendario();
   await carregarServicosDoDia();

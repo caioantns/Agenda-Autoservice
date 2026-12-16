@@ -20,7 +20,7 @@ function desenharListaUsuarios() {
     div.className = "item-usuario";
     div.onclick = () => abrirEditarUsuario(u.id);
 
-    const chipRole = u.role === "admin" ? "feito" : "agendado";
+    const chipRole = u.role === "admin" ? "finalizada" : "agendado";
     const rotuloRole = u.role === "admin" ? "Admin" : `Técnico: ${escaparHtml(u.tecnico_nome || "—")}`;
 
     div.innerHTML = `

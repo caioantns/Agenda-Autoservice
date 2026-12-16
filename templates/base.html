@@ -75,7 +75,7 @@
       <a class="atalho-linha" href="{{ url_for('resumo') }}">
         <span class="atalho-icone">{{ icone("resumo") }}</span>
         <span class="atalho-textos"><span class="atalho-titulo">Resumo</span>
-        <span class="atalho-desc">Faturamento e serviços feitos por técnico</span></span>
+        <span class="atalho-desc">Faturamento e serviços finalizados por técnico</span></span>
         {{ icone("chevron", "icone atalho-seta") }}
       </a>
       {% if session.get('role') == 'admin' %}

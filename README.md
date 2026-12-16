@@ -17,7 +17,7 @@ celular ou computador, com internet — sem depender de rede local.
   OS ou equipamento), Resumo (faturamento por técnico/mês), Estoque e
   Usuários (essas duas últimas só aparecem para quem tem perfil Admin)
 - WhatsApp do cliente com mensagem pronta (confirmar, a caminho, cheguei)
-- Trocar o status de um serviço (Agendado → Em andamento → Feito →
+- Trocar o status de um serviço (Agendado → Em andamento → Finalizada →
   Frustrado → Cancelado) direto na rua, pelo celular, em tempo real
 
 ## 1. Testar localmente antes de publicar (opcional)

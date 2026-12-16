@@ -111,25 +111,25 @@ async function enviarFormulario() {
   const houveTrocaTexto = document.getElementById("f-houve-troca-equipamento").value;
   const houveTrocaEquipamento = houveTrocaTexto === "" ? null : houveTrocaTexto === "true";
 
-  if (status === "Feito" && tipoEhRetirada(tipoServico) && !equipamentoRetirado) {
-    mostrarToast("Para marcar como Feito, informe o ID do equipamento retirado.", "erro");
+  if (status === "Finalizada" && tipoEhRetirada(tipoServico) && !equipamentoRetirado) {
+    mostrarToast("Para marcar como Finalizada, informe o ID do equipamento retirado.", "erro");
     return;
   }
-  if (status === "Feito" && tipoEhInstalacao(tipoServico) && equipamentosInstalados.length === 0) {
-    mostrarToast("Para marcar como Feito, informe o ID do equipamento instalado.", "erro");
+  if (status === "Finalizada" && tipoEhInstalacao(tipoServico) && equipamentosInstalados.length === 0) {
+    mostrarToast("Para marcar como Finalizada, informe o ID do equipamento instalado.", "erro");
     return;
   }
-  if (status === "Feito" && tipoEhManutencao(tipoServico)) {
+  if (status === "Finalizada" && tipoEhManutencao(tipoServico)) {
     if (houveTrocaEquipamento === null) {
       mostrarToast("Antes de concluir, informe se houve troca de equipamento.", "erro");
       return;
     }
     if (houveTrocaEquipamento === true && !equipamentoRetirado) {
-      mostrarToast("Para marcar como Feito, informe o ID do equipamento retirado.", "erro");
+      mostrarToast("Para marcar como Finalizada, informe o ID do equipamento retirado.", "erro");
       return;
     }
     if (houveTrocaEquipamento === true && equipamentosInstalados.length === 0) {
-      mostrarToast("Para marcar como Feito, informe o ID do equipamento instalado.", "erro");
+      mostrarToast("Para marcar como Finalizada, informe o ID do equipamento instalado.", "erro");
       return;
     }
   }

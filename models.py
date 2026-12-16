@@ -6,7 +6,15 @@ from flask_sqlalchemy import SQLAlchemy
 
 db = SQLAlchemy()
 
-STATUS_OPCOES = ["Agendado", "Em andamento", "Feito", "Frustrado", "Cancelado"]
+STATUS_OPCOES = ["Agendado", "Em andamento", "Finalizada", "Frustrado", "Cancelado"]
+# Nome antigo do status finalizado, ainda aceito na importação de backups
+# antigos e convertido automaticamente nos registros já existentes.
+STATUS_ANTIGO_FINALIZADA = "Feito"
+
+
+def normalizar_status(status):
+    """Converte o nome antigo do status finalizado para o nome atual."""
+    return "Finalizada" if status == STATUS_ANTIGO_FINALIZADA else status
 HORARIOS_OPCOES = ["08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00"]
 PERIODO_OPCOES = ["Manhã", "Integral", "Tarde"]
 

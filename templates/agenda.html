@@ -39,7 +39,7 @@
     <span class="calendario-legenda">
       <span><span class="ponto ponto-agendado"></span>Agendado</span>
       <span><span class="ponto ponto-andamento"></span>Em andamento</span>
-      <span><span class="ponto ponto-feito"></span>Feito</span>
+      <span><span class="ponto ponto-finalizada"></span>Finalizada</span>
       <span><span class="ponto ponto-frustrado"></span>Frustrado</span>
     </span>
     <button type="button" class="botao-texto" onclick="irParaHoje()">Ir para hoje</button>
@@ -50,6 +50,7 @@
   <h3 class="secao-titulo" id="titulo-dia-selecionado">Serviços do dia</h3>
   <span class="secao-nota" id="contagem-dia"></span>
 </div>
+<div id="abas-status-dia" class="abas-status" role="tablist" aria-label="Filtrar serviços por status"></div>
 <div id="lista-servicos-dia" class="lista-servicos"></div>
 
 <!-- Painel de detalhes: o JS move este painel para dentro do item clicado
@@ -187,14 +188,14 @@
       <input type="hidden" id="e-houve-troca-equipamento" value="">
     </div>
     <div class="campo escondido" id="campo-e-equipamento-retirado">
-      <label>ID do Equipamento Retirado <span class="obrigatorio-se-feito">(obrigatório p/ Feito)</span></label>
+      <label>ID do Equipamento Retirado <span class="obrigatorio-se-finalizada">(obrigatório p/ Finalizada)</span></label>
       <div class="linha-combo">
         <input type="text" id="e-equipamento-retirado" list="lista-equipamentos-empresa-edicao">
         <button type="button" class="botao-icone" onclick="abrirScanner('e-equipamento-retirado')" title="Ler QR Code / código de barras">{{ icone("camera") }}</button>
       </div>
     </div>
     <div class="campo escondido" id="campo-e-equipamento-instalado">
-      <label>Equipamento(s) Instalado(s) <span class="obrigatorio-se-feito">(obrigatório p/ Feito)</span></label>
+      <label>Equipamento(s) Instalado(s) <span class="obrigatorio-se-finalizada">(obrigatório p/ Finalizada)</span></label>
       <div id="e-equipamentos-instalados"></div>
       <button type="button" class="botao" onclick="criarLinhaEquipamentoInstalado('e-equipamentos-instalados', 'lista-equipamentos-empresa-edicao')">➕ Adicionar outro equipamento</button>
     </div>

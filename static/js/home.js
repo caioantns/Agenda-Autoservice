@@ -9,14 +9,14 @@ const ATALHOS_TECNICO = [
   { id: "agenda", titulo: "Agenda", desc: "Calendário e serviços do dia", icone: "agenda", href: "/agenda" },
   { id: "cadastro", titulo: "Cadastro", desc: "Registrar um novo serviço", icone: "arquivo-mais", href: "/cadastro" },
   { id: "meu_estoque", titulo: "Meu estoque", desc: "Equipamentos que estão com você", icone: "estoque", href: "/meu-estoque" },
-  { id: "resumo", titulo: "Resumo", desc: "Seus serviços feitos e valores", icone: "resumo", href: "/resumo" },
+  { id: "resumo", titulo: "Resumo", desc: "Seus serviços finalizados e valores", icone: "resumo", href: "/resumo" },
 ];
 const ATALHOS_ADMIN = [
   { id: "os_novas", titulo: "OS novas", desc: "Conferir OS recebidas e mandar para a agenda", icone: "caixa", href: "/os-novas" },
   { id: "cadastro", titulo: "Cadastro", desc: "Registrar um novo serviço", icone: "arquivo-mais", href: "/cadastro" },
   { id: "agenda", titulo: "Agenda", desc: "Calendário e serviços do dia", icone: "agenda", href: "/agenda" },
   { id: "estoque", titulo: "Estoque", desc: "Equipamentos disponíveis, utilizados e indisponíveis", icone: "estoque", href: "/estoque" },
-  { id: "resumo", titulo: "Resumo", desc: "Faturamento e serviços feitos por técnico", icone: "resumo", href: "/resumo" },
+  { id: "resumo", titulo: "Resumo", desc: "Faturamento e serviços finalizados por técnico", icone: "resumo", href: "/resumo" },
   { id: "usuarios", titulo: "Usuários", desc: "Gerenciar contas de acesso da equipe", icone: "usuarios", href: "/usuarios" },
 ];
 
@@ -150,13 +150,13 @@ function NumerosTecnico({ stats }) {
   const manha = lista.filter((s) => s.periodo === "Manhã").length;
   const tarde = lista.filter((s) => s.periodo === "Tarde").length;
   const integral = lista.filter((s) => s.periodo === "Integral").length;
-  const feitos = lista.filter((s) => s.status === "Feito").length;
+  const finalizados = lista.filter((s) => s.status === "Finalizada").length;
   const partes = [
     [stats.servicos_hoje ?? lista.length, (stats.servicos_hoje ?? lista.length) === 1 ? "serviço hoje" : "serviços hoje"],
     [manha, "de manhã"],
     ...(integral ? [[integral, "integral"]] : []),
     [tarde, "à tarde"],
-    [feitos, feitos === 1 ? "feito" : "feitos"],
+    [finalizados, finalizados === 1 ? "finalizada" : "finalizadas"],
   ];
   return h("p", { className: "linha-numeros" },
     partes.map(([valor, rotulo], i) => h("span", { key: i },

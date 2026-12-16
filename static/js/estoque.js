@@ -51,7 +51,7 @@ function atualizarContadoresEstoque() {
 }
 
 const CLASSE_CHIP_POR_STATUS = {
-  "Disponível": "feito", "Com técnico": "agendado", "Utilizado": "em-andamento", "Indisponível": "cancelado",
+  "Disponível": "finalizada", "Com técnico": "agendado", "Utilizado": "em-andamento", "Indisponível": "cancelado",
 };
 
 function desenharListaEquipamentos() {

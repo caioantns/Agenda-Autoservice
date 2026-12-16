@@ -146,7 +146,7 @@ function parseValorInput(texto) {
 const STATUS_CLASSES = {
   "Agendado": "agendado",
   "Em andamento": "em-andamento",
-  "Feito": "feito",
+  "Finalizada": "finalizada",
   "Frustrado": "frustrado",
   "Cancelado": "cancelado",
 };

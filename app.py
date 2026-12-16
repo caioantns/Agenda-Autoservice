@@ -20,7 +20,8 @@ from openpyxl.styles import Font, PatternFill
 import leitor_os
 from models import (
     db, Servico, ListaValor, Equipamento, Usuario, OSPendente, STATUS_OPCOES, HORARIOS_OPCOES,
-    PERIODO_OPCOES, STATUS_ESTOQUE_OPCOES, STATUS_COM_TECNICO, codigos_instalados_lista,
+    PERIODO_OPCOES, STATUS_ESTOQUE_OPCOES, STATUS_COM_TECNICO, STATUS_ANTIGO_FINALIZADA,
+    normalizar_status, codigos_instalados_lista,
     codigos_instalados_texto,
 )
 
@@ -323,7 +324,7 @@ def validar_equipamento_obrigatorio(
     status, tipo_servico, empresa, equipamento_retirado_codigo,
     equipamento_instalado_codigo, houve_troca_equipamento,
 ):
-    """Ao marcar como Feito, exige:
+    """Ao marcar como Finalizada, exige:
     - Equipamento Retirado, se o tipo for Retirada.
     - Ao menos 1 Equipamento Instalado, se o tipo for Instalação (pode ser mais de
       um) — e, nesse caso, cada código precisa já existir cadastrado no estoque
@@ -333,18 +334,18 @@ def validar_equipamento_obrigatorio(
       acima); se não, não exige nenhum código.
     `equipamento_instalado_codigo` chega aqui já como texto com os códigos
     separados por vírgula."""
-    if status != "Feito":
+    if status != "Finalizada":
         return None
 
     if tipo_exige_retirado(tipo_servico):
         if not (equipamento_retirado_codigo or "").strip():
-            return "Para marcar como Feito, informe o ID do equipamento retirado."
+            return "Para marcar como Finalizada, informe o ID do equipamento retirado."
         return None
 
     if tipo_exige_instalado(tipo_servico):
         codigos_instalados = codigos_instalados_lista(equipamento_instalado_codigo)
         if not codigos_instalados:
-            return "Para marcar como Feito, informe o ID do equipamento instalado."
+            return "Para marcar como Finalizada, informe o ID do equipamento instalado."
         return validar_equipamentos_instalados_existem(empresa, codigos_instalados)
 
     if tipo_e_manutencao(tipo_servico):
@@ -352,10 +353,10 @@ def validar_equipamento_obrigatorio(
             return "Antes de concluir, informe se houve troca de equipamento nessa manutenção."
         if houve_troca_equipamento is True:
             if not (equipamento_retirado_codigo or "").strip():
-                return "Para marcar como Feito, informe o ID do equipamento retirado."
+                return "Para marcar como Finalizada, informe o ID do equipamento retirado."
             codigos_instalados = codigos_instalados_lista(equipamento_instalado_codigo)
             if not codigos_instalados:
-                return "Para marcar como Feito, informe o ID do equipamento instalado."
+                return "Para marcar como Finalizada, informe o ID do equipamento instalado."
             return validar_equipamentos_instalados_existem(empresa, codigos_instalados)
 
     return None
@@ -487,7 +488,7 @@ def home_stats():
     return jsonify({
         "os_novas": os_novas,
         "tecnicos_hoje": len({s.tecnico for s in lista_hoje if s.tecnico}),
-        "feitos_hoje": len([s for s in lista_hoje if s.status == "Feito"]),
+        "finalizados_hoje": len([s for s in lista_hoje if s.status == "Finalizada"]),
         "servicos_hoje": servicos_hoje,
         "lista_hoje": [s.to_dict() for s in lista_hoje],
         "proximo_servico": proximo_servico,
@@ -703,7 +704,8 @@ def criar_servico_a_partir_de(dados):
 
     tecnico_sessao = tecnico_da_sessao()
     tecnico = tecnico_sessao if tecnico_sessao is not None else (dados.get("tecnico") or "").strip()
-    status = dados.get("status") if dados.get("status") in STATUS_OPCOES else STATUS_OPCOES[0]
+    status_recebido = normalizar_status(dados.get("status"))
+    status = status_recebido if status_recebido in STATUS_OPCOES else STATUS_OPCOES[0]
 
     erro_pre_definido = validar_campos_pre_definidos(tipo_servico, empresa, tecnico)
     if erro_pre_definido:
@@ -1014,7 +1016,8 @@ def atualizar_servico(servico_id):
         return jsonify({"erro": "Selecione o período (Manhã, Integral ou Tarde)."}), 400
     tecnico_sessao = tecnico_da_sessao()
     tecnico = tecnico_sessao if tecnico_sessao is not None else (dados.get("tecnico") or "").strip()
-    status = dados.get("status") if dados.get("status") in STATUS_OPCOES else servico.status
+    status_recebido = normalizar_status(dados.get("status"))
+    status = status_recebido if status_recebido in STATUS_OPCOES else normalizar_status(servico.status)
 
 
     erro_pre_definido = validar_campos_pre_definidos(tipo_servico, empresa, tecnico)
@@ -1065,13 +1068,13 @@ def atualizar_servico(servico_id):
 @app.route("/api/servicos/<int:servico_id>/status", methods=["PATCH"])
 @login_obrigatorio
 def atualizar_status(servico_id):
-    """Atalho rápido usado no celular: mudar só o status (Feito/Em andamento/Cancelado)."""
+    """Atalho rápido usado no celular: mudar só o status (Finalizada/Em andamento/Cancelado)."""
     servico = Servico.query.get_or_404(servico_id)
     if not pode_acessar_servico(servico):
         return jsonify({"erro": "Você não tem permissão para alterar este serviço."}), 403
 
     dados = request.get_json(force=True)
-    novo_status = dados.get("status")
+    novo_status = normalizar_status(dados.get("status"))
     if novo_status not in STATUS_OPCOES:
         return jsonify({"erro": "Status inválido."}), 400
 
@@ -1086,7 +1089,7 @@ def atualizar_status(servico_id):
     servico.status = novo_status
     db.session.commit()
 
-    if novo_status == "Feito":
+    if novo_status == "Finalizada":
         if servico.equipamento_retirado_codigo:
             registrar_equipamento_retirado_no_estoque(servico.empresa, servico.equipamento_retirado_codigo)
         if servico.equipamento_instalado_codigo:
@@ -1174,7 +1177,7 @@ def servicos_do_dia(data_str):
 @app.route("/api/agenda/mes/<int:ano>/<int:mes>")
 @login_obrigatorio
 def resumo_do_mes(ano, mes):
-    """Retorna, por dia do mês, quantos serviços há e se estão todos feitos/pendentes/cancelados."""
+    """Retorna, por dia do mês, quantos serviços há e se estão todos finalizados/pendentes/cancelados."""
     tecnico_filtro = resolver_filtro_tecnico()
     # SQLite não indexa bem strings dd/mm/aaaa para extrair mês/ano, então filtramos em Python.
     todos = Servico.query.all()
@@ -1200,7 +1203,7 @@ def resumo_do_mes(ano, mes):
         elif all(st in ("Frustrado", "Cancelado") for st in status_list):
             situacao = "frustrado"
         else:
-            situacao = "feito"
+            situacao = "finalizada"
         resultado[dia] = {"quantidade": len(status_list), "situacao": situacao, "status": sorted(set(status_list))}
 
     return jsonify(resultado)
@@ -1234,10 +1237,10 @@ def proximos_7_dias():
     return jsonify({"total": len(servicos), "servicos": servicos})
 
 
-def servicos_feitos_do_mes(ano, mes, empresa=""):
-    """Serviços com status Feito no mês/ano informado, opcionalmente de uma
+def servicos_finalizados_do_mes(ano, mes, empresa=""):
+    """Serviços com status Finalizada no mês/ano informado, opcionalmente de uma
     empresa só. Técnico logado só enxerga os próprios. Ordenados por data."""
-    query = Servico.query.filter_by(status="Feito")
+    query = Servico.query.filter_by(status="Finalizada")
     tecnico_sessao = tecnico_da_sessao()
     if tecnico_sessao is not None:
         query = query.filter_by(tecnico=tecnico_sessao)
@@ -1277,7 +1280,7 @@ def _estilizar_cabecalho(ws):
 def exportar_servicos_excel():
     """Sem parâmetros: backup completo (todos os serviços visíveis para o
     usuário), no formato aceito pelo importador.
-    Com ?ano=&mes= (e opcionalmente &empresa=): só os serviços Feitos daquele
+    Com ?ano=&mes= (e opcionalmente &empresa=): só os serviços finalizados daquele
     mês — o mesmo recorte mostrado na tela de Resumo — com uma segunda aba
     contendo o total por técnico."""
     ano = request.args.get("ano", type=int)
@@ -1286,7 +1289,7 @@ def exportar_servicos_excel():
     relatorio_mensal = bool(ano and mes and 1 <= mes <= 12)
 
     if relatorio_mensal:
-        servicos = servicos_feitos_do_mes(ano, mes, empresa)
+        servicos = servicos_finalizados_do_mes(ano, mes, empresa)
     else:
         tecnico_filtro = tecnico_da_sessao()
         query = Servico.query.order_by(Servico.id)
@@ -1322,7 +1325,7 @@ def exportar_servicos_excel():
         resumo_ws.append([f"Resumo de {MESES_PT[mes - 1]}/{ano}" + (f" — {empresa}" if empresa else " — todas as empresas")])
         resumo_ws["A1"].font = Font(bold=True, size=13)
         resumo_ws.append([])
-        resumo_ws.append(["Técnico", "Serviços feitos", "Valor"])
+        resumo_ws.append(["Técnico", "Serviços finalizados", "Valor"])
         for celula in resumo_ws[3]:
             celula.font = Font(bold=True, color="FFFFFF")
             celula.fill = PatternFill("solid", fgColor="2F5496")
@@ -1332,8 +1335,8 @@ def exportar_servicos_excel():
             item = por_tecnico.setdefault(s.tecnico or "(sem técnico)", [0, 0.0])
             item[0] += 1
             item[1] += s.valor or 0.0
-        for tecnico, (feitos, valor) in sorted(por_tecnico.items()):
-            resumo_ws.append([tecnico, feitos, valor])
+        for tecnico, (finalizados, valor) in sorted(por_tecnico.items()):
+            resumo_ws.append([tecnico, finalizados, valor])
         resumo_ws.append(["Total", len(servicos), sum(s.valor or 0.0 for s in servicos)])
         for celula in resumo_ws[resumo_ws.max_row]:
             celula.font = Font(bold=True)
@@ -1439,7 +1442,7 @@ def importar_servicos_excel():
         if valor_final is None:
             valor_final = 0.0
 
-        status_final = str(status or "").strip()
+        status_final = normalizar_status(str(status or "").strip())
         if status_final not in STATUS_OPCOES:
             status_final = "Agendado"
 
@@ -1486,20 +1489,36 @@ def resumo_mensal(ano, mes):
 
     empresa = (request.args.get("empresa") or "").strip()
 
-    contagem = {t: {"feitos": 0, "valor": 0.0} for t in tecnicos}
-    for s in servicos_feitos_do_mes(ano, mes, empresa):
+    # Recorte da tela (respeita o filtro de empresa) e, para o gráfico por
+    # empresa, o mês inteiro sem esse filtro — senão a pizza teria uma fatia só.
+    servicos = servicos_finalizados_do_mes(ano, mes, empresa)
+    servicos_todas_empresas = servicos if not empresa else servicos_finalizados_do_mes(ano, mes)
+
+    contagem = {t: {"finalizados": 0, "valor": 0.0} for t in tecnicos}
+    for s in servicos:
         tecnico = s.tecnico or "(sem técnico)"
-        item = contagem.setdefault(tecnico, {"feitos": 0, "valor": 0.0})
-        item["feitos"] += 1
+        item = contagem.setdefault(tecnico, {"finalizados": 0, "valor": 0.0})
+        item["finalizados"] += 1
         item["valor"] += s.valor or 0.0
 
-    total_feitos = sum(v["feitos"] for v in contagem.values())
+    total_finalizados = sum(v["finalizados"] for v in contagem.values())
     total_valor = sum(v["valor"] for v in contagem.values())
+
+    def agrupar(lista, campo, rotulo_vazio):
+        grupos = {}
+        for s in lista:
+            nome = (getattr(s, campo) or "").strip() or rotulo_vazio
+            item = grupos.setdefault(nome, {"nome": nome, "quantidade": 0, "valor": 0.0})
+            item["quantidade"] += 1
+            item["valor"] += s.valor or 0.0
+        return sorted(grupos.values(), key=lambda i: (-i["valor"], -i["quantidade"], i["nome"]))
 
     return jsonify({
         "por_tecnico": [{"tecnico": t, **v} for t, v in sorted(contagem.items())],
-        "total_feitos": total_feitos,
+        "total_finalizados": total_finalizados,
         "total_valor": total_valor,
+        "por_empresa": agrupar(servicos_todas_empresas, "empresa", "(sem empresa)"),
+        "por_tipo": agrupar(servicos, "tipo_servico", "(sem tipo)"),
     })
 
 
@@ -1869,9 +1888,23 @@ def adicionar_colunas_que_faltam():
                 print(f"Coluna '{nome}' adicionada em '{tabela}'.")
 
 
+def migrar_status_finalizada():
+    """Converte registros antigos com status "Feito" para "Finalizada",
+    sem apagar nem mover nenhum dado (SQLite e Postgres)."""
+    from sqlalchemy import text
+    resultado = db.session.execute(
+        text("UPDATE servicos SET status = :novo WHERE status = :antigo"),
+        {"novo": "Finalizada", "antigo": STATUS_ANTIGO_FINALIZADA},
+    )
+    db.session.commit()
+    if resultado.rowcount:
+        print(f"{resultado.rowcount} serviço(s) convertido(s) de 'Feito' para 'Finalizada'.")
+
+
 with app.app_context():
     db.create_all()
     adicionar_colunas_que_faltam()
+    migrar_status_finalizada()
     if Usuario.query.count() == 0:
         if EM_PRODUCAO and not os.environ.get("ADMIN_SENHA"):
             raise RuntimeError(

@@ -11,8 +11,8 @@
   --status-agendado-txt: #1F3864;
   --status-andamento: #FFF2CC;
   --status-andamento-txt: #7A5A00;
-  --status-feito: #E2F0D9;
-  --status-feito-txt: #2E7D32;
+  --status-finalizada: #E2F0D9;
+  --status-finalizada-txt: #2E7D32;
   --status-cancelado: #E0E0E0;
   --status-cancelado-txt: #555;
   --status-frustrado: #F9D6D5;
@@ -86,7 +86,7 @@ body {
 .formulario { display: flex; flex-direction: column; gap: 12px; }
 .campo { display: flex; flex-direction: column; gap: 4px; }
 .campo label { font-size: 0.82rem; font-weight: 600; color: #55607A; }
-.obrigatorio-se-feito { font-weight: 400; color: #9AA3B5; font-size: 0.75rem; }
+.obrigatorio-se-finalizada { font-weight: 400; color: #9AA3B5; font-size: 0.75rem; }
 .campo input, .campo select, .campo textarea {
   border: 1px solid var(--cor-borda);
   border-radius: 8px;
@@ -207,11 +207,11 @@ body {
 .dia-celula.hoje { border-color: var(--cor-primaria); font-weight: 700; }
 .dia-celula.selecionado { background: var(--cor-primaria); color: white; }
 .dia-celula.tem-pendente { background: var(--status-andamento); }
-.dia-celula.tem-feito { background: var(--status-feito); }
+.dia-celula.tem-finalizada { background: var(--status-finalizada); }
 .dia-celula.tem-cancelado { background: var(--status-cancelado); }
 .dia-celula.tem-frustrado { background: var(--status-frustrado); }
 .dia-celula.selecionado.tem-pendente,
-.dia-celula.selecionado.tem-feito,
+.dia-celula.selecionado.tem-finalizada,
 .dia-celula.selecionado.tem-cancelado { background: var(--cor-primaria); color: white; }
 .dia-numero { line-height: 1; }
 .dia-bolinha {
@@ -261,7 +261,7 @@ body {
 }
 .chip-status.agendado { background: var(--status-agendado); color: var(--status-agendado-txt); }
 .chip-status.em-andamento { background: var(--status-andamento); color: var(--status-andamento-txt); }
-.chip-status.feito { background: var(--status-feito); color: var(--status-feito-txt); }
+.chip-status.finalizada { background: var(--status-finalizada); color: var(--status-finalizada-txt); }
 .chip-status.cancelado { background: var(--status-cancelado); color: var(--status-cancelado-txt); }
 .chip-status.frustrado { background: var(--status-frustrado); color: var(--status-frustrado-txt); }
 
@@ -614,8 +614,8 @@ body {
   --status-agendado-txt: #1D447F;
   --status-andamento: #FEF3D8;
   --status-andamento-txt: #8A5A00;
-  --status-feito: #E9F7EE;
-  --status-feito-txt: #128C4B;
+  --status-finalizada: #E9F7EE;
+  --status-finalizada-txt: #128C4B;
   --status-cancelado: #EEF0F3;
   --status-cancelado-txt: #667085;
   --status-frustrado: #FDECEA;
@@ -643,7 +643,7 @@ body {
 .ponto { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; }
 .ponto-agendado { background: #7FA6D9; }
 .ponto-em-andamento, .ponto-andamento { background: #E5A812; }
-.ponto-feito { background: #3BA55D; }
+.ponto-finalizada { background: #3BA55D; }
 .ponto-frustrado { background: #D92D20; }
 .ponto-cancelado { background: #98A2B3; }
 .ponto-verde { background: #3BA55D; }
@@ -799,7 +799,7 @@ body {
 }
 .chip-status.agendado { background: var(--status-agendado); color: var(--status-agendado-txt); }
 .chip-status.em-andamento { background: var(--status-andamento); color: var(--status-andamento-txt); }
-.chip-status.feito { background: var(--status-feito); color: var(--status-feito-txt); }
+.chip-status.finalizada { background: var(--status-finalizada); color: var(--status-finalizada-txt); }
 .chip-status.cancelado { background: var(--status-cancelado); color: var(--status-cancelado-txt); }
 .chip-status.frustrado { background: var(--status-frustrado); color: var(--status-frustrado-txt); }
 .chip-info { background: var(--primary-soft); color: var(--primary-dark); border-radius: 999px; }
@@ -822,7 +822,7 @@ body {
   font-size: 14px; font-weight: 600; font-family: inherit; cursor: pointer; padding: 6px 2px;
 }
 .campo label { font-size: 13.5px; font-weight: 600; color: var(--ink-2); }
-.rotulo-opcional, .obrigatorio-se-feito { color: var(--faint); font-weight: 500; }
+.rotulo-opcional, .obrigatorio-se-finalizada { color: var(--faint); font-weight: 500; }
 .campo input, .campo select, .campo textarea {
   border: 1px solid var(--border-strong); border-radius: 9px;
   min-height: 47px; padding: 10px 12px; font-size: 15.5px; background: white; color: var(--ink);
@@ -1056,3 +1056,52 @@ body {
 @media (min-width: 720px) {
   .formulario { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 16px; }
 }
+
+/* --- Abas por status na Agenda --- */
+.abas-status {
+  display: flex; gap: 6px; overflow-x: auto; padding: 2px 1px 10px;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.abas-status::-webkit-scrollbar { display: none; }
+.aba-status {
+  flex: 0 0 auto; border: 1px solid var(--border-strong); background: white;
+  color: var(--ink-2); border-radius: 999px; min-height: 38px; padding: 7px 13px;
+  font-family: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer;
+}
+.aba-status strong { font-weight: 800; }
+.aba-status.ativa { background: var(--primary); border-color: var(--primary); color: white; }
+
+/* --- Gráficos de pizza do Resumo --- */
+.grafico-resumo { margin-top: 12px; }
+.grafico-titulo { margin: 0; font-size: 15.5px; font-weight: 700; letter-spacing: -0.01em; }
+.grafico-subtitulo { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.grafico-alternar {
+  display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px;
+  overflow: hidden; margin-top: 11px; background: white;
+}
+.grafico-alternar button {
+  border: 0; background: none; color: var(--ink-2); font-family: inherit;
+  font-size: 13px; font-weight: 600; padding: 7px 14px; min-height: 36px; cursor: pointer;
+}
+.grafico-alternar button.ativo { background: var(--primary); color: white; font-weight: 700; }
+.grafico-corpo { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-top: 13px; }
+.grafico-rosca { position: relative; width: 138px; height: 138px; flex: 0 0 auto; margin: 0 auto; }
+.grafico-rosca svg { display: block; }
+.grafico-centro {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; text-align: center; pointer-events: none;
+  padding: 0 24px;
+}
+.grafico-centro strong { font-size: 15px; line-height: 1.2; }
+.grafico-centro span { font-size: 11.5px; color: var(--muted); }
+.grafico-legenda { flex: 1; min-width: 200px; }
+.grafico-linha {
+  display: flex; align-items: center; gap: 8px; padding: 7px 0;
+  border-top: 1px solid var(--border); font-size: 13.5px;
+}
+.grafico-linha:first-child { border-top: 0; }
+.grafico-ponto { width: 10px; height: 10px; border-radius: 3px; flex: 0 0 auto; }
+.grafico-nome { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.grafico-detalhe { color: var(--muted); font-size: 12.5px; text-align: right; white-space: nowrap; }
+.grafico-pct { font-weight: 800; min-width: 44px; text-align: right; }
+.grafico-vazio { color: var(--muted); font-size: 14px; text-align: center; padding: 20px 10px 8px; }

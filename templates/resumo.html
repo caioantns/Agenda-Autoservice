@@ -39,6 +39,18 @@
   <strong id="total-mes-valor">R$ 0,00</strong>
 </div>
 
+<div class="cartao grafico-resumo">
+  <h3 class="grafico-titulo">Por empresa</h3>
+  <p class="grafico-subtitulo">De onde vêm os serviços finalizados no mês</p>
+  <div id="grafico-empresa"></div>
+</div>
+
+<div class="cartao grafico-resumo">
+  <h3 class="grafico-titulo">Por tipo de serviço</h3>
+  <p class="grafico-subtitulo">O que mais foi finalizado no mês</p>
+  <div id="grafico-tipo"></div>
+</div>
+
 <!-- O link é atualizado pelo resumo.js com o mês, ano e empresa escolhidos -->
 <a id="link-exportar-mes" href="/api/servicos/exportar" class="botao botao-primario botao-bloco" style="text-decoration:none; display:block; text-align:center; margin-top: 14px;">
    Exportar resumo do mês para Excel

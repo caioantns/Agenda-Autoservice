@@ -158,7 +158,7 @@
   </div>
 
   <div class="campo escondido" id="campo-equipamento-retirado">
-    <label>ID do Equipamento Retirado <span class="obrigatorio-se-feito">(obrigatório para marcar como Feito)</span></label>
+    <label>ID do Equipamento Retirado <span class="obrigatorio-se-finalizada">(obrigatório para marcar como Finalizada)</span></label>
     <div class="linha-combo">
       <input type="text" id="f-equipamento-retirado" list="lista-equipamentos-empresa" placeholder="Selecione a empresa primeiro">
       <button type="button" class="botao-icone" onclick="abrirScanner('f-equipamento-retirado')" title="Ler QR Code / código de barras">{{ icone("camera") }}</button>
@@ -166,7 +166,7 @@
   </div>
 
   <div class="campo escondido" id="campo-equipamento-instalado">
-    <label>Equipamento(s) Instalado(s) <span class="obrigatorio-se-feito">(obrigatório para marcar como Feito)</span></label>
+    <label>Equipamento(s) Instalado(s) <span class="obrigatorio-se-finalizada">(obrigatório para marcar como Finalizada)</span></label>
     <div id="f-equipamentos-instalados"></div>
     <button type="button" class="botao" onclick="criarLinhaEquipamentoInstalado('f-equipamentos-instalados', 'lista-equipamentos-empresa')">Adicionar outro equipamento</button>
   </div>
