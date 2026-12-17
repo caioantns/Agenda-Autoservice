@@ -302,10 +302,10 @@ function mensagensWhatsApp(servico) {
   const nome = primeiroNome(servico.cliente_nome);
   const saudacao = nome ? `Olá, ${nome}!` : "Olá!";
   const tipo = (servico.tipo_servico || "serviço").toLowerCase();
-  const empresa = servico.empresa ? `pela ${servico.empresa}` : "";
+  const empresa = servico.empresa ? ` pela ${servico.empresa}` : "";
   const confirmar = `${saudacao} Tudo bem? ${apresentacaoTecnico(servico)}. ` +
     `Estou confirmando seu atendimento de ${tipo}${empresa} ${quandoServico(servico)}.` +
-    (servico.endereco ? `O endereço é ${servico.endereco}, correto?` : "");
+    (servico.endereco ? ` O endereço é ${servico.endereco}, correto?` : "");
   const aCaminho = "Obrigado pela confirmação! Já estou a caminho do endereço. Chego em breve.";
   const cheguei = "Oi, já estou aqui no local. Estou aqui na guarda para fazer o atendimento.";
   return [
