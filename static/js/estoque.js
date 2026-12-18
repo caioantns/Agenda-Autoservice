@@ -110,7 +110,7 @@ function desenharListaEquipamentos() {
     ["Disponível", "Utilizado", "Indisponível"].forEach((opcao) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "botao-status-opcao" + (opcao === status ? "ativo" : "");
+      btn.className = "botao-status-opcao" + (opcao === status ? " ativo" : "");
       btn.textContent = opcao;
       btn.onclick = () => mudarStatusEquipamento(item.id, opcao);
       botoesStatus.appendChild(btn);

@@ -2,11 +2,11 @@
 function mostrarToast(mensagem, tipo = "ok") {
   const toast = document.getElementById("toast");
   toast.textContent = mensagem;
-  toast.className = "toast mostrar" + (tipo === "erro" ? "erro" : "");
+  toast.className = "toast mostrar" + (tipo === "erro" ? " erro" : "");
   clearTimeout(window._toastTimeout);
   window._toastTimeout = setTimeout(() => {
     toast.className = "toast";
-  }, 2600);
+  }, tipo === "erro" ? 4500 : 2600);
 }
 
 // --- Segurança: escapa texto antes de colocar dentro de innerHTML ---
@@ -38,7 +38,7 @@ function configurarBuscaCep(prefixo) {
 
   function mostrarStatus(texto, tipo) {
     status.textContent = texto;
-    status.className = "cep-status" + (tipo ? "cep-" + tipo : "");
+    status.className = "cep-status" + (tipo ? " cep-" + tipo : "");
   }
 
   function montarEndereco() {

@@ -337,7 +337,7 @@ function mostrarDetalhe(id, opcoes = {}) {
   ["Agendado", "Em andamento", "Finalizada", "Frustrado", "Cancelado"].forEach((st) => {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "botao-status-opcao" + (st === servico.status ? "ativo" : "");
+    btn.className = "botao-status-opcao" + (st === servico.status ? " ativo" : "");
     btn.textContent = st;
     btn.onclick = () => mudarStatusRapido(id, st);
     botoesStatus.appendChild(btn);
