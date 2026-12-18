@@ -1623,14 +1623,24 @@ def mudar_status_equipamento(item_id):
 
 # --- Importação de equipamentos por XML (arquivo enviado pela empresa) ---
 
-_CAMPOS_CODIGO_XML = {
+# Ordem de preferência quando um mesmo equipamento traz mais de um
+# identificador (ex.: <id>1</id> junto com <codigo>EQ-100</codigo>):
+# vale um código só por equipamento, o mais específico.
+_PRIORIDADE_CODIGO_XML = [
     "codigo", "codigodoequipamento", "codigoequipamento", "idequipamento",
-    "id", "numero", "numeroequipamento", "numeroserie", "numerodeserie",
-    "serie", "serial", "serialnumber", "patrimonio", "imei", "cod", "code",
-    "identificador", "rastreador", "numerorastreador", "idrastreador",
-}
+    "numerorastreador", "idrastreador", "patrimonio", "numeroserie",
+    "numerodeserie", "serialnumber", "serie", "serial", "imei",
+    "numeroequipamento", "rastreador", "identificador", "code", "cod",
+    "numero", "id",
+]
+_CAMPOS_CODIGO_XML = set(_PRIORIDADE_CODIGO_XML)
+_CAMPOS_FRACOS_XML = {"id", "numero", "cod", "code"}
 _CAMPOS_MODELO_XML = {"modelo", "model", "modeloequipamento"}
 _TAGS_EQUIPAMENTO_XML = {"equipamento", "item", "rastreador", "dispositivo", "device"}
+_TAGS_CABECALHO_XML = {
+    "empresa", "cliente", "fornecedor", "remetente", "destinatario",
+    "cabecalho", "header",
+}
 
 
 def _nome_xml(nome):
@@ -1649,43 +1659,136 @@ def _modelo_do_elemento(elemento):
     return ""
 
 
+def _candidatos_codigo_xml(elemento, pais, incluir_descendentes):
+    """Códigos candidatos de um elemento: atributos dele e tags de código
+    (filhas, ou descendentes quando é o bloco de um equipamento).
+    Devolve [(prioridade, ordem, campo, codigo, modelo)]."""
+    candidatos = []
+    ordem = 0
+    modelo = _modelo_do_elemento(elemento)
+    for nome, valor in elemento.attrib.items():
+        campo = _nome_xml(nome)
+        if campo in _CAMPOS_CODIGO_XML and (valor or "").strip():
+            candidatos.append((_PRIORIDADE_CODIGO_XML.index(campo), ordem,
+                               campo, valor.strip()[:80], modelo))
+            ordem += 1
+    elementos = elemento.iter() if incluir_descendentes else list(elemento)
+    for filho in elementos:
+        if filho is elemento:
+            continue
+        campo = _nome_xml(filho.tag)
+        valor = (filho.text or "").strip()
+        if valor and len(filho) == 0 and campo in _CAMPOS_CODIGO_XML:
+            candidatos.append((_PRIORIDADE_CODIGO_XML.index(campo), ordem,
+                               campo, valor[:80],
+                               modelo or _modelo_do_elemento(pais.get(filho, elemento))))
+            ordem += 1
+        for nome, valor_attr in filho.attrib.items():
+            campo_attr = _nome_xml(nome)
+            if campo_attr in _CAMPOS_CODIGO_XML and (valor_attr or "").strip():
+                candidatos.append((_PRIORIDADE_CODIGO_XML.index(campo_attr), ordem,
+                                   campo_attr, valor_attr.strip()[:80],
+                                   _modelo_do_elemento(filho) or modelo))
+                ordem += 1
+    # <equipamento>EQ-100</equipamento>: o próprio texto é o código.
+    valor_texto = (elemento.text or "").strip()
+    if valor_texto and len(elemento) == 0 and _nome_xml(elemento.tag) in _TAGS_EQUIPAMENTO_XML:
+        candidatos.append((0, ordem, "codigo", valor_texto[:80], modelo))
+    return candidatos
+
+
 def extrair_equipamentos_xml(conteudo):
     """Lê um XML de equipamentos em formatos variados e devolve
     (itens, repetidos): itens únicos [{codigo, modelo}] na ordem do arquivo.
     Aceita código como texto de tag ou atributo, com nomes comuns
-    (codigo, id, numero_serie, patrimonio, imei etc.)."""
+    (codigo, id, numero_serie, patrimonio, imei etc.). Um equipamento com
+    mais de um identificador conta uma vez só, pelo campo mais específico,
+    e identificadores de cabeçalho (ex.: id da empresa) não viram equipamento."""
     import xml.etree.ElementTree as ET
 
     texto = conteudo.decode("utf-8-sig", errors="replace")
     if "<!DOCTYPE" in texto.upper() or "<!ENTITY" in texto.upper():
         raise ValueError("XML com DOCTYPE/ENTITY não é aceito por segurança.")
     raiz = ET.fromstring(conteudo)
-
     pais = {filho: pai for pai in raiz.iter() for filho in pai}
-    brutos = []
-    for elemento in raiz.iter():
-        modelo = _modelo_do_elemento(elemento)
-        # Código como atributo: <equipamento codigo="123" modelo="X"/>
-        for nome, valor in elemento.attrib.items():
-            if _nome_xml(nome) in _CAMPOS_CODIGO_XML and (valor or "").strip():
-                brutos.append({"codigo": valor.strip()[:80], "modelo": modelo})
-        # Código como texto: <codigo>123</codigo> ou <equipamento>123</equipamento>
-        tag = _nome_xml(elemento.tag)
-        valor_texto = (elemento.text or "").strip()
-        if valor_texto and len(elemento) == 0 and (tag in _CAMPOS_CODIGO_XML or tag in _TAGS_EQUIPAMENTO_XML):
-            pai = pais.get(elemento)
-            if not modelo and pai is not None:
-                modelo = _modelo_do_elemento(pai)
-            brutos.append({"codigo": valor_texto[:80], "modelo": modelo})
+
+    def tem_ancestral(elemento, tags):
+        atual = pais.get(elemento)
+        while atual is not None:
+            if _nome_xml(atual.tag) in tags:
+                return True
+            atual = pais.get(atual)
+        return False
+
+    brutos = []  # (campo, codigo, modelo)
+    # 1) Blocos de equipamento (<equipamento>, <item>, <rastreador>...):
+    #    um código por bloco, ignorando o resto do arquivo (cabeçalho etc.).
+    blocos = [e for e in raiz.iter() if _nome_xml(e.tag) in _TAGS_EQUIPAMENTO_XML]
+    blocos = [b for b in blocos if not any(
+        outro is not b and tem_ancestral(outro, {_nome_xml(b.tag)}) and outro in list(b.iter())
+        for outro in blocos)]
+    for bloco in blocos:
+        candidatos = _candidatos_codigo_xml(bloco, pais, incluir_descendentes=True)
+        if candidatos:
+            _, _, campo, codigo, modelo = min(candidatos)
+            brutos.append((campo, codigo, modelo))
+
+    if not brutos:
+        # 2) Sem blocos reconhecidos: agrupa os códigos pelo elemento pai.
+        #    Cada grupo é um equipamento (vale o campo mais específico),
+        #    salvo lista plana (<codigos><codigo>a</codigo><codigo>b</codigo>),
+        #    em que cada código repetido do mesmo campo é um equipamento.
+        grupos = {}
+        ordem_grupos = []
+
+        def registrar(grupo, campo, codigo, modelo):
+            if grupo not in grupos:
+                grupos[grupo] = []
+                ordem_grupos.append(grupo)
+            grupos[grupo].append((_PRIORIDADE_CODIGO_XML.index(campo),
+                                  len(grupos[grupo]), campo, codigo, modelo))
+
+        for elemento in raiz.iter():
+            modelo = _modelo_do_elemento(elemento)
+            for nome, valor in elemento.attrib.items():
+                campo = _nome_xml(nome)
+                if campo in _CAMPOS_CODIGO_XML and (valor or "").strip():
+                    registrar(elemento, campo, valor.strip()[:80], modelo)
+            campo = _nome_xml(elemento.tag)
+            valor = (elemento.text or "").strip()
+            if valor and len(elemento) == 0 and campo in _CAMPOS_CODIGO_XML:
+                pai = pais.get(elemento, elemento)
+                registrar(pai, campo, valor[:80],
+                          _modelo_do_elemento(pai))
+        # Atributos da raiz e códigos soltos na raiz não são equipamentos
+        # quando há códigos de verdade nos elementos de dentro.
+        if len(ordem_grupos) > 1 and raiz in grupos and all(
+                c[2] in _CAMPOS_FRACOS_XML for c in grupos[raiz]):
+            del grupos[raiz]
+            ordem_grupos.remove(raiz)
+        for grupo in ordem_grupos:
+            if tem_ancestral(grupo, _TAGS_CABECALHO_XML) or _nome_xml(grupo.tag) in _TAGS_CABECALHO_XML:
+                continue
+            candidatos = grupos[grupo]
+            campos = [c[2] for c in candidatos]
+            repetidos_campo = [campo for campo in set(campos) if campos.count(campo) > 1]
+            if repetidos_campo:
+                campo_lista = min(repetidos_campo, key=_PRIORIDADE_CODIGO_XML.index)
+                for _, _, campo, codigo, modelo in candidatos:
+                    if campo == campo_lista:
+                        brutos.append((campo, codigo, modelo))
+            else:
+                _, _, campo, codigo, modelo = min(candidatos)
+                brutos.append((campo, codigo, modelo))
 
     itens, vistos, repetidos = [], set(), 0
-    for item in brutos:
-        chave = item["codigo"].casefold()
+    for _campo, codigo, modelo in brutos:
+        chave = codigo.casefold()
         if chave in vistos:
             repetidos += 1
             continue
         vistos.add(chave)
-        itens.append(item)
+        itens.append({"codigo": codigo, "modelo": modelo})
     return itens, repetidos
 
 
