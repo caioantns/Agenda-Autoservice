@@ -25,6 +25,13 @@
 </div>
 
 <div id="area-estoque" class="escondido">
+  <div class="acoes-estoque-topo">
+    <button type="button" class="botao botao-primario botao-adicionar-estoque" onclick="abrirNovoEquipamento()">
+      + Adicionar equipamento
+    </button>
+    <button type="button" class="botao botao-importar-xml" onclick="escolherXmlEquipamentos()">Importar XML</button>
+    <input type="file" id="arquivo-xml-equipamentos" accept=".xml,text/xml,application/xml" class="escondido">
+  </div>
   <div class="subabas-estoque" id="subabas-estoque">
     <button type="button" class="subaba-item ativo" data-filtro="Todos" onclick="mudarFiltroEstoque('Todos')">
       Todos <span class="subaba-contador" id="contador-todos"></span>
@@ -45,27 +52,43 @@
 
   <div id="lista-equipamentos" class="lista-equipamentos"></div>
 
-  <button type="button" class="botao botao-primario botao-bloco" onclick="abrirNovoEquipamento()">
-    ➕ Adicionar equipamento
-  </button>
+</div>
+
+<!-- Modal: importar equipamentos de um XML -->
+<div id="modal-importar-xml" class="modal escondido">
+  <div class="modal-conteudo">
+    <h3>Importar equipamentos</h3>
+    <p id="importar-xml-arquivo" class="importar-xml-arquivo"></p>
+    <div class="importar-xml-stats">
+      <div class="importar-xml-stat"><strong id="importar-xml-total">0</strong><span>no arquivo</span></div>
+      <div class="importar-xml-stat ok"><strong id="importar-xml-novos">0</strong><span>novos</span></div>
+      <div class="importar-xml-stat aviso"><strong id="importar-xml-existentes">0</strong><span>já existem</span></div>
+    </div>
+    <div id="importar-xml-lista" class="importar-xml-lista"></div>
+    <div class="acoes-formulario">
+      <button type="button" id="btn-confirmar-importacao-xml" class="botao botao-primario botao-bloco" onclick="confirmarImportacaoXml()">Importar</button>
+      <button type="button" class="botao botao-bloco" onclick="fecharModalImportarXml()">Cancelar</button>
+    </div>
+  </div>
 </div>
 
 <!-- Modal: novo / editar equipamento -->
 <div id="modal-equipamento" class="modal escondido">
   <div class="modal-conteudo">
     <h3 id="modal-equipamento-titulo">Novo equipamento</h3>
+    <p id="sequencia-equipamentos" class="sequencia-equipamentos escondido"></p>
     <div class="campo">
       <label>Modelo</label>
       <input type="text" id="eq-modelo" placeholder="Ex: XPTO-2000">
     </div>
     <div class="campo">
       <label>ID do equipamento</label>
-      <input type="text" id="eq-codigo" placeholder="Ex: número de série ou patrimônio">
+      <input type="text" id="eq-codigo" placeholder="Ex: número de série ou patrimônio" autocomplete="off" autocapitalize="characters" enterkeyhint="done">
     </div>
     <div class="acoes-formulario">
-      <button type="button" class="botao botao-primario botao-bloco" onclick="salvarEquipamento()">Salvar</button>
+      <button type="button" id="btn-salvar-equipamento" class="botao botao-primario botao-bloco" onclick="salvarEquipamento()">Salvar e adicionar outro</button>
       <button type="button" id="btn-excluir-equipamento" class="botao botao-perigo botao-bloco escondido" onclick="excluirEquipamentoAtual()">Excluir equipamento</button>
-      <button type="button" class="botao botao-bloco" onclick="fecharModalEquipamento()">Cancelar</button>
+      <button type="button" id="btn-fechar-equipamento" class="botao botao-bloco" onclick="fecharModalEquipamento()">Concluir</button>
     </div>
   </div>
 </div>

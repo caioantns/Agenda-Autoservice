@@ -1621,6 +1621,150 @@ def mudar_status_equipamento(item_id):
     return jsonify({"ok": True, "item": item.to_dict()})
 
 
+# --- Importação de equipamentos por XML (arquivo enviado pela empresa) ---
+
+_CAMPOS_CODIGO_XML = {
+    "codigo", "codigodoequipamento", "codigoequipamento", "idequipamento",
+    "id", "numero", "numeroequipamento", "numeroserie", "numerodeserie",
+    "serie", "serial", "serialnumber", "patrimonio", "imei", "cod", "code",
+    "identificador", "rastreador", "numerorastreador", "idrastreador",
+}
+_CAMPOS_MODELO_XML = {"modelo", "model", "modeloequipamento"}
+_TAGS_EQUIPAMENTO_XML = {"equipamento", "item", "rastreador", "dispositivo", "device"}
+
+
+def _nome_xml(nome):
+    """Normaliza nome de tag/atributo: sem namespace, acento, caixa ou separador."""
+    nome = (nome or "").rsplit("}", 1)[-1]
+    return re.sub(r"[^a-z0-9]", "", normalizar_texto(nome))
+
+
+def _modelo_do_elemento(elemento):
+    for nome, valor in elemento.attrib.items():
+        if _nome_xml(nome) in _CAMPOS_MODELO_XML and (valor or "").strip():
+            return valor.strip()[:120]
+    for filho in elemento:
+        if _nome_xml(filho.tag) in _CAMPOS_MODELO_XML and (filho.text or "").strip():
+            return filho.text.strip()[:120]
+    return ""
+
+
+def extrair_equipamentos_xml(conteudo):
+    """Lê um XML de equipamentos em formatos variados e devolve
+    (itens, repetidos): itens únicos [{codigo, modelo}] na ordem do arquivo.
+    Aceita código como texto de tag ou atributo, com nomes comuns
+    (codigo, id, numero_serie, patrimonio, imei etc.)."""
+    import xml.etree.ElementTree as ET
+
+    texto = conteudo.decode("utf-8-sig", errors="replace")
+    if "<!DOCTYPE" in texto.upper() or "<!ENTITY" in texto.upper():
+        raise ValueError("XML com DOCTYPE/ENTITY não é aceito por segurança.")
+    raiz = ET.fromstring(conteudo)
+
+    pais = {filho: pai for pai in raiz.iter() for filho in pai}
+    brutos = []
+    for elemento in raiz.iter():
+        modelo = _modelo_do_elemento(elemento)
+        # Código como atributo: <equipamento codigo="123" modelo="X"/>
+        for nome, valor in elemento.attrib.items():
+            if _nome_xml(nome) in _CAMPOS_CODIGO_XML and (valor or "").strip():
+                brutos.append({"codigo": valor.strip()[:80], "modelo": modelo})
+        # Código como texto: <codigo>123</codigo> ou <equipamento>123</equipamento>
+        tag = _nome_xml(elemento.tag)
+        valor_texto = (elemento.text or "").strip()
+        if valor_texto and len(elemento) == 0 and (tag in _CAMPOS_CODIGO_XML or tag in _TAGS_EQUIPAMENTO_XML):
+            pai = pais.get(elemento)
+            if not modelo and pai is not None:
+                modelo = _modelo_do_elemento(pai)
+            brutos.append({"codigo": valor_texto[:80], "modelo": modelo})
+
+    itens, vistos, repetidos = [], set(), 0
+    for item in brutos:
+        chave = item["codigo"].casefold()
+        if chave in vistos:
+            repetidos += 1
+            continue
+        vistos.add(chave)
+        itens.append(item)
+    return itens, repetidos
+
+
+@app.route("/api/estoque/importar-xml/analisar", methods=["POST"])
+@admin_obrigatorio
+def analisar_xml_equipamentos():
+    """Lê o XML e devolve o resumo (novos x já existentes) sem gravar nada."""
+    empresa = (request.form.get("empresa") or "").strip()
+    arquivo = request.files.get("arquivo")
+    if not empresa:
+        return jsonify({"erro": "Selecione a empresa antes de importar."}), 400
+    if not arquivo:
+        return jsonify({"erro": "Nenhum arquivo enviado."}), 400
+    conteudo = arquivo.read(5 * 1024 * 1024 + 1)
+    if len(conteudo) > 5 * 1024 * 1024:
+        return jsonify({"erro": "Arquivo muito grande (máximo 5 MB)."}), 400
+    try:
+        itens, repetidos = extrair_equipamentos_xml(conteudo)
+    except Exception:
+        return jsonify({"erro": "Não consegui ler esse arquivo. Confirme que é um XML válido."}), 400
+    if not itens:
+        return jsonify({
+            "erro": "Não encontrei nenhum código de equipamento nesse XML. "
+                    "Se o formato for diferente, mande um exemplo do arquivo para ajustarmos a leitura."
+        }), 400
+    if len(itens) > 5000:
+        return jsonify({"erro": "Arquivo com equipamentos demais (máximo 5.000 por importação)."}), 400
+
+    existentes = {
+        e.codigo.casefold()
+        for e in Equipamento.query.filter_by(empresa=empresa).all()
+    }
+    novos = [i for i in itens if i["codigo"].casefold() not in existentes]
+    ja_existem = [i for i in itens if i["codigo"].casefold() in existentes]
+    return jsonify({
+        "empresa": empresa,
+        "total": len(itens) + repetidos,
+        "novos": novos,
+        "ja_existem": ja_existem,
+        "repetidos": repetidos,
+    })
+
+
+@app.route("/api/estoque/importar-xml", methods=["POST"])
+@admin_obrigatorio
+def importar_xml_equipamentos():
+    """Importa os equipamentos confirmados na prévia, ignorando duplicados."""
+    dados = request.get_json(force=True) or {}
+    empresa = (dados.get("empresa") or "").strip()
+    itens = dados.get("itens") or []
+    if not empresa or not isinstance(itens, list) or not itens:
+        return jsonify({"erro": "Empresa e equipamentos são obrigatórios."}), 400
+    if len(itens) > 5000:
+        return jsonify({"erro": "Equipamentos demais (máximo 5.000 por importação)."}), 400
+
+    existentes = {
+        e.codigo.casefold()
+        for e in Equipamento.query.filter_by(empresa=empresa).all()
+    }
+    importados = ignorados = 0
+    for item in itens:
+        if not isinstance(item, dict):
+            ignorados += 1
+            continue
+        codigo = str(item.get("codigo") or "").strip()[:80]
+        if not codigo or codigo.casefold() in existentes:
+            ignorados += 1
+            continue
+        existentes.add(codigo.casefold())
+        db.session.add(Equipamento(
+            empresa=empresa,
+            modelo=str(item.get("modelo") or "").strip()[:120],
+            codigo=codigo,
+        ))
+        importados += 1
+    db.session.commit()
+    return jsonify({"ok": True, "importados": importados, "ignorados": ignorados})
+
+
 @app.route("/api/estoque", methods=["POST"])
 @admin_obrigatorio
 def criar_equipamento():

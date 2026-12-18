@@ -392,3 +392,26 @@ function fecharFolhaMais() {
   document.getElementById("folha-mais").classList.add("escondido");
   document.getElementById("folha-mais-fundo").classList.add("escondido");
 }
+
+// --- Teclado do celular não pode cobrir o campo digitado ---
+// A janela (modal) acompanha a área visível acima do teclado e o campo
+// focado rola para dentro dela. Vale para todas as janelas do app.
+(function ajustarJanelasAoTeclado() {
+  function atualizarAreaVisivel() {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    document.documentElement.style.setProperty("--altura-visivel", `${vv.height}px`);
+    document.documentElement.style.setProperty("--topo-visivel", `${vv.offsetTop}px`);
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", atualizarAreaVisivel);
+    window.visualViewport.addEventListener("scroll", atualizarAreaVisivel);
+    atualizarAreaVisivel();
+  }
+  document.addEventListener("focusin", (evento) => {
+    const campo = evento.target;
+    if (!campo.closest || !campo.closest(".modal")) return;
+    // Espera o teclado abrir para rolar o campo para a parte visível.
+    setTimeout(() => campo.scrollIntoView({ block: "center", behavior: "smooth" }), 350);
+  });
+})();

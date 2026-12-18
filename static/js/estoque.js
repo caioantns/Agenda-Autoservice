@@ -1,5 +1,6 @@
 let equipamentosCache = [];
 let equipamentoEditandoId = null;
+let adicionadosNaSequencia = 0;
 let filtroEstoqueAtual = "Todos";
 
 function empresaSelecionada() {
@@ -135,20 +136,42 @@ async function mudarStatusEquipamento(id, novoStatus) {
   desenharListaEquipamentos();
 }
 
+function atualizarSequenciaEquipamentos() {
+  const aviso = document.getElementById("sequencia-equipamentos");
+  if (adicionadosNaSequencia > 0) {
+    aviso.textContent = adicionadosNaSequencia === 1
+      ? "1 equipamento adicionado nesta sequência"
+      : `${adicionadosNaSequencia} equipamentos adicionados nesta sequência`;
+    aviso.classList.remove("escondido");
+  } else {
+    aviso.textContent = "";
+    aviso.classList.add("escondido");
+  }
+}
+
 function abrirNovoEquipamento() {
   equipamentoEditandoId = null;
+  adicionadosNaSequencia = 0;
+  atualizarSequenciaEquipamentos();
   document.getElementById("modal-equipamento-titulo").textContent = "Novo equipamento";
   document.getElementById("eq-modelo").value = "";
   document.getElementById("eq-codigo").value = "";
+  document.getElementById("btn-salvar-equipamento").textContent = "Salvar e adicionar outro";
+  document.getElementById("btn-fechar-equipamento").textContent = "Concluir";
   document.getElementById("btn-excluir-equipamento").classList.add("escondido");
   document.getElementById("modal-equipamento").classList.remove("escondido");
+  document.getElementById("eq-modelo").focus();
 }
 
 function abrirEditarEquipamento(id) {
   const item = equipamentosCache.find((e) => e.id === id);
   if (!item) return;
   equipamentoEditandoId = id;
+  adicionadosNaSequencia = 0;
+  atualizarSequenciaEquipamentos();
   document.getElementById("modal-equipamento-titulo").textContent = "Editar equipamento";
+  document.getElementById("btn-salvar-equipamento").textContent = "Salvar";
+  document.getElementById("btn-fechar-equipamento").textContent = "Cancelar";
   document.getElementById("eq-modelo").value = item.modelo || "";
   document.getElementById("eq-codigo").value = item.codigo || "";
   document.getElementById("btn-excluir-equipamento").classList.remove("escondido");
@@ -180,9 +203,24 @@ async function salvarEquipamento() {
     return;
   }
 
-  mostrarToast(equipamentoEditandoId ? "Equipamento atualizado!" : "Equipamento adicionado!");
-  fecharModalEquipamento();
-  await carregarEstoque();
+  if (equipamentoEditandoId) {
+    mostrarToast("Equipamento atualizado!");
+    fecharModalEquipamento();
+    await carregarEstoque();
+    return;
+  }
+
+  // Cadastro em sequência: mantém a janela aberta, o modelo preenchido e o
+  // cursor no ID, para adicionar vários equipamentos sem rolar a página.
+  if (resultado.dados.item) equipamentosCache.push(resultado.dados.item);
+  atualizarContadoresEstoque();
+  desenharListaEquipamentos();
+  adicionadosNaSequencia += 1;
+  atualizarSequenciaEquipamentos();
+  const campoCodigo = document.getElementById("eq-codigo");
+  campoCodigo.value = "";
+  mostrarToast("Equipamento adicionado! Pode digitar o próximo.");
+  campoCodigo.focus();
 }
 
 async function excluirEquipamentoAtual() {
@@ -199,4 +237,80 @@ async function excluirEquipamentoAtual() {
   equipamentosCache = equipamentosCache.filter((e) => e.id !== equipamentoEditandoId);
   atualizarContadoresEstoque();
   desenharListaEquipamentos();
+}
+
+document.getElementById("eq-codigo").addEventListener("keydown", (evento) => {
+  if (evento.key === "Enter") {
+    evento.preventDefault();
+    salvarEquipamento();
+  }
+});
+
+// --- Importação de equipamentos por XML ---
+let importacaoXmlPendente = null;
+
+function escolherXmlEquipamentos() {
+  if (!empresaSelecionada()) {
+    mostrarToast("Selecione a empresa antes de importar.", "erro");
+    return;
+  }
+  document.getElementById("arquivo-xml-equipamentos").click();
+}
+
+document.getElementById("arquivo-xml-equipamentos").addEventListener("change", async (evento) => {
+  const arquivo = evento.target.files[0];
+  evento.target.value = "";
+  if (!arquivo) return;
+
+  const formData = new FormData();
+  formData.append("empresa", empresaSelecionada());
+  formData.append("arquivo", arquivo);
+  try {
+    const resp = await fetch("/api/estoque/importar-xml/analisar", { method: "POST", body: formData });
+    const dados = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      mostrarToast(dados.erro || "Não consegui ler esse XML.", "erro");
+      return;
+    }
+    importacaoXmlPendente = dados;
+    document.getElementById("importar-xml-arquivo").textContent = `${arquivo.name} · ${dados.empresa}`;
+    document.getElementById("importar-xml-total").textContent = dados.total;
+    document.getElementById("importar-xml-novos").textContent = dados.novos.length;
+    document.getElementById("importar-xml-existentes").textContent = dados.ja_existem.length + dados.repetidos;
+    const primeiros = dados.novos.slice(0, 5).map((item) =>
+      `<div><strong>${escaparHtml(item.codigo)}</strong>${item.modelo ? " · " + escaparHtml(item.modelo) : ""}</div>`).join("");
+    const ignorados = dados.ja_existem.length + dados.repetidos;
+    document.getElementById("importar-xml-lista").innerHTML =
+      (primeiros ? `Primeiros códigos novos:${primeiros}` : "Nenhum equipamento novo nesse arquivo.") +
+      (ignorados ? `<div>${ignorados === 1 ? "1 código que já existe ou está repetido será ignorado." : `${ignorados} códigos que já existem ou estão repetidos serão ignorados.`}</div>` : "");
+    const botao = document.getElementById("btn-confirmar-importacao-xml");
+    botao.textContent = dados.novos.length === 1
+      ? "Importar 1 equipamento"
+      : `Importar ${dados.novos.length} equipamentos`;
+    botao.disabled = dados.novos.length === 0;
+    document.getElementById("modal-importar-xml").classList.remove("escondido");
+  } catch (e) {
+    mostrarToast("Erro ao enviar o arquivo. Confira sua internet.", "erro");
+  }
+});
+
+function fecharModalImportarXml() {
+  importacaoXmlPendente = null;
+  document.getElementById("modal-importar-xml").classList.add("escondido");
+}
+
+async function confirmarImportacaoXml() {
+  if (!importacaoXmlPendente || !importacaoXmlPendente.novos.length) return;
+  const resultado = await apiEnviar("/api/estoque/importar-xml", "POST", {
+    empresa: importacaoXmlPendente.empresa,
+    itens: importacaoXmlPendente.novos,
+  });
+  if (!resultado.ok) {
+    mostrarToast(resultado.dados.erro || "Erro ao importar.", "erro");
+    return;
+  }
+  const importados = resultado.dados.importados;
+  fecharModalImportarXml();
+  mostrarToast(importados === 1 ? "1 equipamento importado!" : `${importados} equipamentos importados!`);
+  await carregarEstoque();
 }
