@@ -1268,6 +1268,19 @@ COLUNAS_EXPORTACAO_ANTIGAS = [
 COLUNAS_EXPORTACAO = COLUNAS_EXPORTACAO_ANTIGAS + ["Nº da OS", "Cliente", "Telefone", "Veículo"]
 
 
+def _limpar_para_excel(valor):
+    """Remove caracteres de controle que o Excel não aceita (podem vir da
+    leitura de PDF/foto de OS); sem isso, um campo sujo derruba a
+    exportação inteira com erro 500 e nada é baixado."""
+    if not isinstance(valor, str):
+        return valor
+    return "".join(c for c in valor if c in "\t\n\r" or ord(c) >= 0x20)
+
+
+def _append_excel(ws, linha):
+    ws.append([_limpar_para_excel(v) for v in linha])
+
+
 def _estilizar_cabecalho(ws):
     for celula in ws[1]:
         celula.font = Font(bold=True, color="FFFFFF")
@@ -1300,11 +1313,11 @@ def exportar_servicos_excel():
     wb = Workbook()
     ws = wb.active
     ws.title = "Serviços"
-    ws.append(COLUNAS_EXPORTACAO)
+    _append_excel(ws, COLUNAS_EXPORTACAO)
     _estilizar_cabecalho(ws)
 
     for s in servicos:
-        ws.append([
+        _append_excel(ws, [
             s.id, s.data, s.periodo or "", s.horario or "", s.placa or "", s.tipo_servico, s.empresa,
             s.endereco or "", s.tecnico or "", s.status, s.valor or 0.0,
             s.equipamento_retirado_codigo or "", s.equipamento_instalado_codigo or "",
@@ -1322,10 +1335,10 @@ def exportar_servicos_excel():
         # Segunda aba com o resumo. Fica separada para a aba "Serviços"
         # continuar no formato que o importador aceita.
         resumo_ws = wb.create_sheet("Resumo")
-        resumo_ws.append([f"Resumo de {MESES_PT[mes - 1]}/{ano}" + (f" — {empresa}" if empresa else " — todas as empresas")])
+        _append_excel(resumo_ws, [f"Resumo de {MESES_PT[mes - 1]}/{ano}" + (f" — {empresa}" if empresa else " — todas as empresas")])
         resumo_ws["A1"].font = Font(bold=True, size=13)
-        resumo_ws.append([])
-        resumo_ws.append(["Técnico", "Serviços finalizados", "Valor"])
+        _append_excel(resumo_ws, [])
+        _append_excel(resumo_ws, ["Técnico", "Serviços finalizados", "Valor"])
         for celula in resumo_ws[3]:
             celula.font = Font(bold=True, color="FFFFFF")
             celula.fill = PatternFill("solid", fgColor="2F5496")
@@ -1336,8 +1349,8 @@ def exportar_servicos_excel():
             item[0] += 1
             item[1] += s.valor or 0.0
         for tecnico, (finalizados, valor) in sorted(por_tecnico.items()):
-            resumo_ws.append([tecnico, finalizados, valor])
-        resumo_ws.append(["Total", len(servicos), sum(s.valor or 0.0 for s in servicos)])
+            _append_excel(resumo_ws, [tecnico, finalizados, valor])
+        _append_excel(resumo_ws, ["Total", len(servicos), sum(s.valor or 0.0 for s in servicos)])
         for celula in resumo_ws[resumo_ws.max_row]:
             celula.font = Font(bold=True)
         for linha in resumo_ws.iter_rows(min_row=4, min_col=3, max_col=3):
@@ -1354,29 +1367,29 @@ def exportar_servicos_excel():
             # Backup do admin leva também estoque, listas, usuários (sem
             # senhas) e a caixa de OS novas — não só os serviços.
             ws_eq = wb.create_sheet("Equipamentos")
-            ws_eq.append(["ID", "Empresa", "Modelo", "Código", "Status", "Técnico", "Retirado em"])
+            _append_excel(ws_eq, ["ID", "Empresa", "Modelo", "Código", "Status", "Técnico", "Retirado em"])
             _estilizar_cabecalho(ws_eq)
             for e in Equipamento.query.order_by(Equipamento.empresa, Equipamento.codigo).all():
                 d = e.to_dict()
-                ws_eq.append([e.id, d["empresa"], d["modelo"], d["codigo"], d["status"], d["tecnico"], d["retirado_em"]])
+                _append_excel(ws_eq, [e.id, d["empresa"], d["modelo"], d["codigo"], d["status"], d["tecnico"], d["retirado_em"]])
 
             ws_listas = wb.create_sheet("Listas")
-            ws_listas.append(["Categoria", "Valor"])
+            _append_excel(ws_listas, ["Categoria", "Valor"])
             _estilizar_cabecalho(ws_listas)
             for item in ListaValor.query.order_by(ListaValor.categoria, ListaValor.valor).all():
-                ws_listas.append([item.categoria, item.valor])
+                _append_excel(ws_listas, [item.categoria, item.valor])
 
             ws_usuarios = wb.create_sheet("Usuários")
-            ws_usuarios.append(["ID", "Nome", "Usuário", "Perfil", "Técnico vinculado", "Ativo"])
+            _append_excel(ws_usuarios, ["ID", "Nome", "Usuário", "Perfil", "Técnico vinculado", "Ativo"])
             _estilizar_cabecalho(ws_usuarios)
             for u in Usuario.query.order_by(Usuario.nome).all():
-                ws_usuarios.append([u.id, u.nome, u.usuario, u.role, u.tecnico_nome or "", "Sim" if u.ativo else "Não"])
+                _append_excel(ws_usuarios, [u.id, u.nome, u.usuario, u.role, u.tecnico_nome or "", "Sim" if u.ativo else "Não"])
 
             ws_os = wb.create_sheet("OS novas")
-            ws_os.append(["ID", "Criada em", "Origem", "Arquivo", "Status", "Campos (JSON)", "Avisos (JSON)"])
+            _append_excel(ws_os, ["ID", "Criada em", "Origem", "Arquivo", "Status", "Campos (JSON)", "Avisos (JSON)"])
             _estilizar_cabecalho(ws_os)
             for p in OSPendente.query.order_by(OSPendente.id).all():
-                ws_os.append([
+                _append_excel(ws_os, [
                     p.id, p.criado_em.strftime("%d/%m/%Y %H:%M") if p.criado_em else "",
                     p.origem or "", p.nome_arquivo or "", p.status or "",
                     p.campos_json or "{}", p.avisos_json or "[]",
