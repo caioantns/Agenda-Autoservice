@@ -118,3 +118,20 @@ nº da OS, data, período, empresa e observações) para conferência antes de s
   crie uma chave em https://console.anthropic.com e adicione no Railway, em
   **Variables**, a variável `ANTHROPIC_API_KEY`. A cobrança é por uso.
   Opcional: `ANTHROPIC_MODEL` para escolher outro modelo (padrão `claude-sonnet-5-5`).
+
+## Bot do WhatsApp (lança OS na agenda)
+
+Encaminhe a OS (PDF, foto ou texto) para o número do bot: ele lê, agenda e
+responde confirmando. Se faltar data, período, tipo ou empresa, ele pergunta.
+Usa a API oficial (WhatsApp Cloud API), arquivo `whatsapp_bot.py`.
+
+**Fica desligado** até estas variáveis existirem no Railway (**Variables**):
+
+- `WHATSAPP_TOKEN`: token permanente do app na Meta
+- `WHATSAPP_PHONE_NUMBER_ID`: ID do número (não é o telefone)
+- `WHATSAPP_APP_SECRET`: chave secreta do app (confere se a mensagem veio da Meta)
+- `WHATSAPP_VERIFY_TOKEN`: texto aleatório seu, repetido na tela de webhook da Meta
+- `WHATSAPP_NUMEROS_AUTORIZADOS`: quem pode usar, com DDD, separados por vírgula
+
+Na Meta, configure o webhook `https://SEU-APP/webhook/whatsapp` e assine o campo
+`messages`. Foto, PDF escaneado e texto solto também precisam da `ANTHROPIC_API_KEY`.

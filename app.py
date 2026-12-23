@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 import io
 import json
 import re
+import sys
 from datetime import datetime, date, timedelta
 from functools import wraps
 
@@ -17,7 +18,10 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 
+from sqlalchemy.exc import IntegrityError
+
 import leitor_os
+import whatsapp_bot
 from models import (
     db, Servico, ListaValor, Equipamento, Usuario, OSPendente, STATUS_OPCOES, HORARIOS_OPCOES,
     PERIODO_OPCOES, STATUS_ESTOQUE_OPCOES, STATUS_COM_TECNICO, STATUS_ANTIGO_FINALIZADA,
@@ -794,7 +798,13 @@ def analisar_os(conteudo):
     e técnico já casados com as listas cadastradas. Levanta ErroLeituraOS."""
     listas = obter_listas()
     campos, origem = leitor_os.ler_os(conteudo, listas["empresa"], listas["tipo_servico"])
+    campos, avisos = conferir_campos(campos, origem)
+    return campos, origem, avisos
 
+
+def conferir_campos(campos, origem):
+    """Casa empresa, tipo e técnico com as listas cadastradas e junta os avisos."""
+    listas = obter_listas()
     avisos = []
     empresa_lida = campos["empresa"]
     campos["empresa_lida"] = empresa_lida
@@ -834,7 +844,7 @@ def analisar_os(conteudo):
     if origem == "parcial":
         avisos.insert(0, "⚠️ Esse modelo de OS não foi reconhecido por completo (a empresa pode ter mudado "
                          "o formato). Preenchi só o que achei: confira e complete os campos vazios.")
-    return campos, origem, avisos
+    return campos, avisos
 
 
 @app.route("/api/servicos/ler-os", methods=["POST"])
@@ -2115,6 +2125,9 @@ def excluir_usuario(usuario_id):
     db.session.delete(usuario)
     db.session.commit()
     return jsonify({"ok": True})
+
+
+whatsapp_bot.registrar_rotas(app, sys.modules[__name__])
 
 
 # ----------------------------------------------------------------------

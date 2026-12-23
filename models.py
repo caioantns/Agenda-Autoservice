@@ -207,3 +207,15 @@ class OSPendente(db.Model):
             "servico_id": self.servico_id,
             "criado_em": self.criado_em.strftime("%d/%m/%Y %H:%M") if self.criado_em else "",
         }
+
+
+class WhatsAppMensagem(db.Model):
+    """Mensagens já vistas pelo bot (para não tratar a mesma duas vezes) e, nas
+    perguntas que ele fez, qual OS pendente cada uma se refere."""
+    __tablename__ = "whatsapp_mensagens"
+
+    id = db.Column(db.Integer, primary_key=True)
+    wa_id = db.Column(db.String(200), unique=True, nullable=False)
+    numero = db.Column(db.String(20), default="", index=True)
+    pendente_id = db.Column(db.Integer, nullable=True)
+    criado_em = db.Column(db.DateTime, default=datetime.utcnow)
