@@ -219,3 +219,16 @@ class WhatsAppMensagem(db.Model):
     numero = db.Column(db.String(20), default="", index=True)
     pendente_id = db.Column(db.Integer, nullable=True)
     criado_em = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class WhatsAppAutorizado(db.Model):
+    """Quem pode mandar serviço para o bot do WhatsApp."""
+    __tablename__ = "whatsapp_autorizados"
+
+    id = db.Column(db.Integer, primary_key=True)
+    nome = db.Column(db.String(80), default="")
+    numero = db.Column(db.String(20), unique=True, nullable=False)  # 55 + DDD + 8 dígitos (sem o 9)
+
+    def to_dict(self):
+        n = self.numero
+        return {"id": self.id, "nome": self.nome or "", "numero": f"({n[2:4]}) {'9' if n[4] in '6789' else ''}{n[4:8]}-{n[8:]}"}

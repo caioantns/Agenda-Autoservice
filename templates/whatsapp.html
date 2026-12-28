@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block titulo %}WhatsApp - Agenda Autoservice{% endblock %}
+
+{% block conteudo %}
+<h2 class="titulo-pagina">WhatsApp</h2>
+<p class="dica-pagina" style="margin-bottom: 14px;">
+  Mande a OS para o número do bot e ela entra na agenda sozinha.
+</p>
+
+{% if not ligado %}
+<div class="cartao"><p>O bot ainda não está ligado neste servidor (faltam as variáveis EVOLUTION_*).</p></div>
+{% else %}
+<div class="cartao">
+  <h3>Número do bot</h3>
+  <p id="wa-estado" role="status">Verificando…</p>
+  <div id="wa-conectar" class="escondido">
+    <button type="button" id="wa-botao-qr" class="botao botao-primario botao-bloco" onclick="gerarCodigo('')">Gerar QR code</button>
+    <img id="wa-qr" class="escondido" alt="QR code para conectar o WhatsApp do bot"
+         style="display:block;width:100%;max-width:280px;margin:14px auto;background:#fff">
+    <p>No celular do bot: WhatsApp &gt; Aparelhos conectados &gt; Conectar um aparelho.</p>
+    <div class="campo">
+      <label for="wa-numero">Sem outra tela para ler o QR? Digite o número do bot</label>
+      <input type="tel" id="wa-numero" placeholder="21 99999-9999">
+    </div>
+    <button type="button" class="botao botao-bloco" onclick="gerarCodigo(document.getElementById('wa-numero').value)">Receber código de 8 letras</button>
+    <p id="wa-codigo" style="font-size:1.6rem;font-weight:700;text-align:center;letter-spacing:.12em"></p>
+  </div>
+  <button type="button" id="wa-desconectar" class="botao botao-perigo botao-bloco escondido" onclick="desconectar()">Desconectar número</button>
+</div>
+
+<div class="cartao">
+  <h3>Quem pode mandar serviço</h3>
+  <p>O bot ignora qualquer outro número. Não cadastre aqui o número do próprio bot.</p>
+  <div id="wa-autorizados" class="lista-usuarios"></div>
+  <div class="campo"><label for="wa-nome">Nome</label><input type="text" id="wa-nome"></div>
+  <div class="campo"><label for="wa-novo">Celular com DDD</label><input type="tel" id="wa-novo" placeholder="21 99999-9999"></div>
+  <button type="button" class="botao botao-primario botao-bloco" onclick="autorizar()">Autorizar</button>
+</div>
+{% if not ia_configurada %}
+<p class="dica-pagina">Sem a chave da IA, o bot lê PDFs da SAT, CEABS, Zen e Suhai e textos organizados. Foto e PDF escaneado ainda não.</p>
+{% endif %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if ligado %}<script src="{{ url_for('static', filename='js/whatsapp.js') }}"></script>{% endif %}
+{% endblock %}

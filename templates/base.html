@@ -32,7 +32,7 @@
     {% block conteudo %}{% endblock %}
   </main>
 
-  {% set aba_mais = aba_ativa in ('resumo', 'estoque', 'meu_estoque', 'usuarios', 'os_novas') %}
+  {% set aba_mais = aba_ativa in ('resumo', 'estoque', 'meu_estoque', 'usuarios', 'os_novas', 'whatsapp') %}
   <nav class="nav-inferior">
     <a href="{{ url_for('home') }}" class="nav-item {{ 'ativo' if aba_ativa == 'home' else '' }}">
       {{ icone("inicio", "nav-icone") }}<span>Início</span>
@@ -83,6 +83,12 @@
         <span class="atalho-icone">{{ icone("estoque") }}</span>
         <span class="atalho-textos"><span class="atalho-titulo">Estoque</span>
         <span class="atalho-desc">Equipamentos disponíveis, utilizados e indisponíveis</span></span>
+        {{ icone("chevron", "icone atalho-seta") }}
+      </a>
+      <a class="atalho-linha" href="{{ url_for('whatsapp_pagina') }}">
+        <span class="atalho-icone">{{ icone("caixa") }}</span>
+        <span class="atalho-textos"><span class="atalho-titulo">WhatsApp</span>
+        <span class="atalho-desc">Conectar o bot e escolher quem manda serviço</span></span>
         {{ icone("chevron", "icone atalho-seta") }}
       </a>
       <a class="atalho-linha" href="{{ url_for('usuarios_pagina') }}">

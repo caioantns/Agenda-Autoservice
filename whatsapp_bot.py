@@ -1,26 +1,35 @@
-"""Bot do WhatsApp: recebe a OS encaminhada (PDF, foto ou texto) pelo número
-oficial (WhatsApp Cloud API) e lança o serviço na agenda.
+"""Bot do WhatsApp: recebe a OS encaminhada (PDF, foto ou texto) e lança o
+serviço na agenda.
+
+Dois jeitos de ligar o número (só um por vez):
+- Evolution API (EVOLUTION_URL): número comum, conectado por QR code na tela
+  "WhatsApp" da agenda. Não é oficial: use um chip separado, pois pode ser banido;
+- WhatsApp Cloud API, a oficial da Meta (variáveis WHATSAPP_*).
 
 Regras de segurança:
-- só aceita mensagens assinadas pela Meta (WHATSAPP_APP_SECRET);
-- só atende os números de WHATSAPP_NUMEROS_AUTORIZADOS; os demais são ignorados;
+- só aceita avisos com a senha/assinatura certa;
+- só atende números autorizados (tela "WhatsApp"); os demais são ignorados;
+- nunca inicia conversa: só responde a quem mandou;
 - nunca inventa: se faltar data, período, tipo ou empresa, pergunta;
 - não lança a mesma OS duas vezes (mesmas regras da caixa "OS novas").
 """
 
+import base64
 import hashlib
 import hmac
 import json
 import os
 import re
 import threading
+import time
+import urllib.error
 import urllib.request
 from datetime import date, timedelta
 
-from flask import abort, request, session
+from flask import abort, jsonify, render_template, request, session
 
 import leitor_os
-from models import db, OSPendente, WhatsAppMensagem
+from models import db, OSPendente, WhatsAppAutorizado, WhatsAppMensagem
 
 ORIGEM = "whatsapp"
 OBRIGATORIOS = ("data", "periodo", "tipo_servico", "empresa")
@@ -51,7 +60,112 @@ def _graph(caminho_ou_url, corpo=None):
     return dados
 
 
+# ---------------------------------------------------------------- Evolution API
+
+INSTANCIA = "agenda"
+
+
+def usa_evolution():
+    return bool(_env("EVOLUTION_URL") and _env("EVOLUTION_API_KEY"))
+
+
+def senha_webhook():
+    """Senha que a Evolution manda em cada aviso (derivada da chave, que não circula)."""
+    return hmac.new(_env("EVOLUTION_API_KEY").encode(), b"webhook-agenda", hashlib.sha256).hexdigest()
+
+
+def _evolution(metodo, caminho, corpo=None, espera=30):
+    req = urllib.request.Request(
+        f"{_env('EVOLUTION_URL').rstrip('/')}/{caminho}", method=metodo,
+        data=json.dumps(corpo).encode() if corpo is not None else None,
+        headers={"apikey": _env("EVOLUTION_API_KEY"), "Content-Type": "application/json"})
+    # A mídia vem em base64 (um terço maior que o arquivo).
+    limite = LIMITE_ARQUIVO * 4 // 3 + 100_000
+    with urllib.request.urlopen(req, timeout=espera) as r:
+        dados = r.read(limite + 1)
+    if len(dados) > limite:
+        raise leitor_os.ErroLeituraOS("Arquivo grande demais (máximo 20 MB).")
+    return json.loads(dados or b"{}")
+
+
+def estado_evolution():
+    """'open' (conectado), 'connecting', 'close' ou 'inexistente'."""
+    try:
+        return _evolution("GET", f"instance/connectionState/{INSTANCIA}", espera=10)["instance"]["state"]
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return "inexistente"
+        raise
+
+
+def conectar_evolution(url_webhook, numero=""):
+    """Cria a conexão se preciso e devolve o QR code (e o código de 8 letras)."""
+    webhook = {"enabled": True, "url": url_webhook, "byEvents": False, "base64": False,
+               "headers": {"x-agenda-token": senha_webhook()}, "events": ["MESSAGES_UPSERT"]}
+    numero = re.sub(r"\D", "", numero or "")
+    if len(numero) in (10, 11):
+        numero = "55" + numero
+    estado = estado_evolution()
+    if estado == "connecting" and numero:
+        # Um QR já em andamento não vira código de 8 letras: recomeça a conexão.
+        _evolution("DELETE", f"instance/delete/{INSTANCIA}")
+        time.sleep(2)
+        estado = "inexistente"
+    if estado == "inexistente":
+        _evolution("POST", "instance/create", {
+            "instanceName": INSTANCIA, "integration": "WHATSAPP-BAILEYS", "qrcode": False,
+            "groupsIgnore": True, "rejectCall": False, "alwaysOnline": False,
+            "readMessages": False, "readStatus": False, "syncFullHistory": False})
+    _evolution("POST", f"webhook/set/{INSTANCIA}", {"webhook": webhook})
+    r = _evolution("GET", f"instance/connect/{INSTANCIA}" + (f"?number={numero}" if numero else ""))
+    return {"qr": r.get("base64") or "", "codigo": r.get("pairingCode") or ""}
+
+
+def traduzir_evolution(dados):
+    """Converte a mensagem da Evolution para o formato da Cloud API, que o resto
+    do bot entende. Devolve None para grupo, status ou mensagem própria."""
+    chave, m = dados.get("key") or {}, dados.get("message") or {}
+    jid = chave.get("remoteJid") or ""
+    if not chave.get("id") or chave.get("fromMe") or jid.endswith(("@g.us", "@broadcast", "@newsletter")):
+        return None
+    # O WhatsApp pode esconder o telefone atrás de um código (@lid).
+    candidatos = [jid, chave.get("remoteJidAlt"), chave.get("senderPn"), chave.get("participantAlt")]
+    numero = next((c.split("@")[0].split(":")[0] for c in candidatos
+                   if c and c.endswith("@s.whatsapp.net")), "")
+    if not numero:
+        return None
+    for capa in ("ephemeralMessage", "viewOnceMessage", "viewOnceMessageV2", "documentWithCaptionMessage"):
+        if capa in m:
+            m = m[capa].get("message") or {}
+    msg = {"id": chave["id"], "from": numero}
+    parte = {}
+    if m.get("conversation"):
+        msg.update(type="text", text={"body": m["conversation"]})
+    elif m.get("extendedTextMessage"):
+        parte = m["extendedTextMessage"]
+        msg.update(type="text", text={"body": parte.get("text") or ""})
+    elif m.get("documentMessage") or m.get("imageMessage"):
+        tipo = "document" if m.get("documentMessage") else "image"
+        parte = m[f"{tipo}Message"]
+        msg.update({"type": tipo, tipo: {
+            "id": {"key": chave, "message": dados["message"]},
+            "caption": parte.get("caption") or "", "filename": parte.get("fileName") or ""}})
+    elif any(k in m for k in ("audioMessage", "videoMessage", "stickerMessage", "locationMessage", "contactMessage")):
+        msg["type"] = "outro"
+    else:
+        return None   # reação, aviso interno etc.
+    citada = (parte.get("contextInfo") or dados.get("contextInfo") or {}).get("stanzaId")
+    if citada:
+        msg["context"] = {"id": citada}
+    return msg
+
+
+# ---------------------------------------------------------------- Envio e arquivos
+
 def enviar_texto(para, texto, responder_a=None):
+    if usa_evolution():
+        r = _evolution("POST", f"message/sendText/{INSTANCIA}", {"number": para, "text": texto})
+        return (r.get("key") or {}).get("id", "")
     corpo = {"messaging_product": "whatsapp", "to": para, "type": "text", "text": {"body": texto}}
     if responder_a:
         corpo["context"] = {"message_id": responder_a}
@@ -60,6 +174,10 @@ def enviar_texto(para, texto, responder_a=None):
 
 
 def baixar_arquivo(media_id):
+    if usa_evolution():
+        r = _evolution("POST", f"chat/getBase64FromMediaMessage/{INSTANCIA}",
+                       {"message": media_id, "convertToMp4": False}, espera=60)
+        return base64.b64decode(r["base64"])
     return _graph(json.loads(_graph(media_id))["url"])
 
 
@@ -77,6 +195,7 @@ def canonizar_numero(numero):
 
 def numero_autorizado(numero):
     lista = {canonizar_numero(n) for n in _env("WHATSAPP_NUMEROS_AUTORIZADOS").split(",") if n.strip()}
+    lista |= {a.numero for a in WhatsAppAutorizado.query.all()}
     return canonizar_numero(numero) in lista
 
 
@@ -125,8 +244,18 @@ def achar_periodo(texto, normalizar):
     return ""
 
 
+def _conferir_ao_iniciar():
+    try:
+        print(f"WhatsApp: Evolution respondeu, conexão '{estado_evolution()}'.", flush=True)
+    except Exception as e:
+        print(f"WhatsApp: Evolution não respondeu ({type(e).__name__}: {e}).", flush=True)
+
+
 def registrar_rotas(app, ag):
     """`ag` é o próprio módulo da agenda (app.py), de onde vêm as regras."""
+
+    if usa_evolution():
+        threading.Thread(target=_conferir_ao_iniciar, daemon=True).start()
 
     @app.route("/webhook/whatsapp", methods=["GET"])
     def whatsapp_verificar():
@@ -143,29 +272,105 @@ def registrar_rotas(app, ag):
         if not segredo or not hmac.compare_digest(
                 esperado.encode(), request.headers.get("X-Hub-Signature-256", "").encode()):
             abort(403)
-        novas = []
+        mensagens = []
         for entrada in (request.get_json(silent=True) or {}).get("entry", []):
             for mudanca in entrada.get("changes", []):
                 valor = mudanca.get("value", {})
                 if valor.get("metadata", {}).get("phone_number_id") != _env("WHATSAPP_PHONE_NUMBER_ID"):
                     continue
-                for msg in valor.get("messages", []):
-                    if not msg.get("id") or not numero_autorizado(msg.get("from")):
-                        continue
-                    # A Meta reenvia a mesma mensagem quando acha que falhou.
-                    if WhatsAppMensagem.query.filter_by(wa_id=msg["id"]).first():
-                        continue
-                    db.session.add(WhatsAppMensagem(wa_id=msg["id"], numero=canonizar_numero(msg["from"])))
-                    try:
-                        db.session.commit()
-                    except ag.IntegrityError:
-                        db.session.rollback()
-                        continue
-                    novas.append(msg)
-        if novas:
-            # Responde já à Meta; a leitura (IA) pode levar vários segundos.
-            threading.Thread(target=_processar_varias, args=(novas,), daemon=True).start()
+                mensagens += valor.get("messages", [])
+        receber(mensagens)
         return "", 200
+
+    @app.route("/webhook/evolution", methods=["POST"])
+    def evolution_receber():
+        if not usa_evolution() or not hmac.compare_digest(
+                senha_webhook().encode(), request.headers.get("x-agenda-token", "").encode()):
+            abort(403)
+        corpo = request.get_json(silent=True) or {}
+        if corpo.get("event") == "messages.upsert" and corpo.get("instance") == INSTANCIA:
+            dados = corpo.get("data") or {}
+            traduzidas = [traduzir_evolution(d) for d in (dados if isinstance(dados, list) else [dados])]
+            receber([m for m in traduzidas if m])
+        return "", 200
+
+    def receber(mensagens):
+        novas = []
+        for msg in mensagens:
+            if not msg.get("id") or not numero_autorizado(msg.get("from")):
+                continue
+            # O mesmo aviso pode chegar mais de uma vez.
+            if WhatsAppMensagem.query.filter_by(wa_id=msg["id"]).first():
+                continue
+            db.session.add(WhatsAppMensagem(wa_id=msg["id"], numero=canonizar_numero(msg["from"])))
+            try:
+                db.session.commit()
+            except ag.IntegrityError:
+                db.session.rollback()
+                continue
+            novas.append(msg)
+        if novas:
+            # Responde já ao servidor; a leitura (IA) pode levar vários segundos.
+            threading.Thread(target=_processar_varias, args=(novas,), daemon=True).start()
+
+    # ------------------------------------------------------------ Tela "WhatsApp"
+
+    @app.route("/whatsapp")
+    @ag.admin_obrigatorio
+    def whatsapp_pagina():
+        return render_template("whatsapp.html", aba_ativa="whatsapp", ligado=usa_evolution(),
+                               ia_configurada=leitor_os.ia_configurada())
+
+    @app.route("/api/whatsapp/estado")
+    @ag.admin_obrigatorio
+    def whatsapp_estado():
+        try:
+            return jsonify({"estado": estado_evolution()})
+        except Exception:
+            app.logger.exception("Evolution fora do ar")
+            return jsonify({"erro": "O serviço do WhatsApp não respondeu. Tente de novo em instantes."}), 502
+
+    @app.route("/api/whatsapp/conectar", methods=["POST"])
+    @ag.admin_obrigatorio
+    def whatsapp_conectar():
+        base = _env("RAILWAY_PUBLIC_DOMAIN")
+        base = f"https://{base}" if base else request.host_url.rstrip("/")
+        numero = (request.get_json(silent=True) or {}).get("numero", "")
+        try:
+            return jsonify(conectar_evolution(f"{base}/webhook/evolution", numero))
+        except Exception:
+            app.logger.exception("Falha ao gerar o QR code")
+            return jsonify({"erro": "Não consegui gerar o código agora. Tente de novo em instantes."}), 502
+
+    @app.route("/api/whatsapp/desconectar", methods=["POST"])
+    @ag.admin_obrigatorio
+    def whatsapp_desconectar():
+        try:
+            _evolution("DELETE", f"instance/logout/{INSTANCIA}")
+            return jsonify({"ok": True})
+        except Exception:
+            app.logger.exception("Falha ao desconectar")
+            return jsonify({"erro": "Não consegui desconectar agora."}), 502
+
+    @app.route("/api/whatsapp/autorizados", methods=["GET", "POST"])
+    @ag.admin_obrigatorio
+    def whatsapp_autorizados():
+        if request.method == "POST":
+            dados = request.get_json(silent=True) or {}
+            numero = canonizar_numero(dados.get("numero"))
+            if len(numero) != 12 or not numero.startswith("55"):
+                return jsonify({"erro": "Informe o número com DDD. Ex.: 21 99999-9999."}), 400
+            if not WhatsAppAutorizado.query.filter_by(numero=numero).first():
+                db.session.add(WhatsAppAutorizado(numero=numero, nome=(dados.get("nome") or "").strip()[:80]))
+                db.session.commit()
+        return jsonify([a.to_dict() for a in WhatsAppAutorizado.query.order_by(WhatsAppAutorizado.id)])
+
+    @app.route("/api/whatsapp/autorizados/<int:item_id>", methods=["DELETE"])
+    @ag.admin_obrigatorio
+    def whatsapp_desautorizar(item_id):
+        db.session.delete(WhatsAppAutorizado.query.get_or_404(item_id))
+        db.session.commit()
+        return jsonify({"ok": True})
 
     def _processar_varias(mensagens):
         for msg in mensagens:

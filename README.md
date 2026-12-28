@@ -121,17 +121,15 @@ nº da OS, data, período, empresa e observações) para conferência antes de s
 
 ## Bot do WhatsApp (lança OS na agenda)
 
-Encaminhe a OS (PDF, foto ou texto) para o número do bot: ele lê, agenda e
-responde confirmando. Se faltar data, período, tipo ou empresa, ele pergunta.
-Usa a API oficial (WhatsApp Cloud API), arquivo `whatsapp_bot.py`.
+Mande a OS (PDF, foto ou texto) para o número do bot: ele lê, agenda e responde
+confirmando. Se faltar data, período, tipo ou empresa, ele pergunta. Arquivo
+`whatsapp_bot.py`. Foto, PDF escaneado e texto solto precisam da `ANTHROPIC_API_KEY`.
 
-**Fica desligado** até estas variáveis existirem no Railway (**Variables**):
+**Em uso: Evolution API** (número comum, por QR code). Não é oficial, então o número
+pode ser banido: use um chip separado. No Railway, os serviços `evolution` e
+`Postgres` são só dele. Variáveis do app: `EVOLUTION_URL` e `EVOLUTION_API_KEY`.
+Em **Mais > WhatsApp**, conecte o número e cadastre quem pode mandar serviço.
 
-- `WHATSAPP_TOKEN`: token permanente do app na Meta
-- `WHATSAPP_PHONE_NUMBER_ID`: ID do número (não é o telefone)
-- `WHATSAPP_APP_SECRET`: chave secreta do app (confere se a mensagem veio da Meta)
-- `WHATSAPP_VERIFY_TOKEN`: texto aleatório seu, repetido na tela de webhook da Meta
-- `WHATSAPP_NUMEROS_AUTORIZADOS`: quem pode usar, com DDD, separados por vírgula
-
-Na Meta, configure o webhook `https://SEU-APP/webhook/whatsapp` e assine o campo
-`messages`. Foto, PDF escaneado e texto solto também precisam da `ANTHROPIC_API_KEY`.
+**Alternativa oficial (Meta Cloud API):** sem as variáveis `EVOLUTION_*`, defina
+`WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET` e
+`WHATSAPP_VERIFY_TOKEN`; o webhook é `https://SEU-APP/webhook/whatsapp`, campo `messages`.
