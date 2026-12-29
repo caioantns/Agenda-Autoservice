@@ -883,11 +883,21 @@ def chave_da_os(campos):
 def os_ja_existente(campos, chave):
     """Motivo para não adicionar de novo, ou None."""
     if chave:
-        pendente = OSPendente.query.filter(
-            OSPendente.chave == chave, OSPendente.status.in_(["nova", "importada"])
-        ).first()
-        if pendente:
-            return "já está na caixa de OS novas" if pendente.status == "nova" else "já foi levada para a agenda"
+        if OSPendente.query.filter_by(chave=chave, status="nova").first():
+            return "já está na caixa de OS novas"
+        # OS já agendada só bloqueia enquanto o serviço existir: se ele foi
+        # excluído, dá para agendar de novo. Confere placa e nº porque o banco
+        # pode reaproveitar o id de um serviço excluído. Sem nº da OS, a chave é
+        # só a placa, e o mesmo carro pode voltar depois do serviço encerrado.
+        for pendente in OSPendente.query.filter_by(chave=chave, status="importada"):
+            servico = db.session.get(Servico, pendente.servico_id) if pendente.servico_id else None
+            if not servico:
+                continue
+            if campos.get("numero_os"):
+                if servico.numero_os == campos["numero_os"]:
+                    return f"já está na agenda (serviço de {servico.data})"
+            elif servico.placa == campos.get("placa") and servico.status in ("Agendado", "Em andamento"):
+                return f"já está na agenda (serviço de {servico.data})"
     if campos.get("numero_os"):
         servico = Servico.query.filter_by(numero_os=campos["numero_os"]).first()
         if servico:

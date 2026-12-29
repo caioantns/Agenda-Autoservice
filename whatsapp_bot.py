@@ -501,8 +501,17 @@ def registrar_rotas(app, ag):
         # Técnico só vale se a pessoa disse: o nome no texto pode ser do cliente.
         dito = re.search(r"\btecnico\b[^\w\n]*(?:e\s+)?(?:o\s+)?(.{1,60})", ag.normalizar_texto(legenda))
         campos["tecnico"] = (ler_tecnico(dito.group(1), listas["tecnico"]).get("tecnico", "") if dito
-                             else "" if tipo == "text" else extra.get("tecnico", ""))
+                             else "" if tipo == "text" else extra.get("tecnico") or (
+                                 ler_tecnico(legenda, listas["tecnico"]).get("tecnico", "") if len(legenda) <= 40 else ""))
         nome = (msg.get("document") or {}).get("filename", "")
+        chave = ag.chave_da_os(campos)
+        parada = OSPendente.query.filter_by(chave=chave, status="nova").first() if chave else None
+        if parada:
+            # Reenviou uma OS que ainda esperava resposta: atualiza e segue dali.
+            parada.campos_json = json.dumps(
+                {**parada.campos, **{k: v for k, v in campos.items() if v}}, ensure_ascii=False)
+            db.session.commit()
+            return concluir(parada, origem == "parcial" and tipo != "text")
         pendente, motivo = ag.registrar_os_pendente(campos, avisos, ORIGEM, nome)
         if motivo:
             return f"↩️ Não lancei de novo: essa OS {motivo}.", None
