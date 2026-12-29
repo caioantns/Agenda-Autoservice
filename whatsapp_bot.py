@@ -499,7 +499,7 @@ def registrar_rotas(app, ag):
             extra = {k: v for k, v in extra.items() if not campos.get(k)}
         campos.update(extra)
         # Técnico só vale se a pessoa disse: o nome no texto pode ser do cliente.
-        dito = re.search(r"\btecnico\b\W*(?:e\s+)?(?:o\s+)?(.{1,60})", ag.normalizar_texto(legenda))
+        dito = re.search(r"\btecnico\b[^\w\n]*(?:e\s+)?(?:o\s+)?(.{1,60})", ag.normalizar_texto(legenda))
         campos["tecnico"] = (ler_tecnico(dito.group(1), listas["tecnico"]).get("tecnico", "") if dito
                              else "" if tipo == "text" else extra.get("tecnico", ""))
         nome = (msg.get("document") or {}).get("filename", "")
@@ -523,8 +523,11 @@ def registrar_rotas(app, ag):
             lista = " e ".join([", ".join(partes[:-1]), partes[-1]] if len(partes) > 1 else partes)
             passou = "data" in falta and c.get("data")
             return (f"🟡 *Falta pouco para agendar*\n{resumo(c)}\n\n"
+                    + (f"A empresa \"{c['empresa_lida']}\" não está na sua lista.\n"
+                       if "empresa" in falta and c.get("empresa_lida") else "")
                     + (f"A data da OS ({c['data']}) já passou.\n" if passou else "")
                     + f"Me diga {lista}."
+                    + (f"\n\n🏢 *Empresas:* {', '.join(ag.obter_listas()['empresa'])}" if "empresa" in falta else "")
                     + ("\n\n🔧 *Técnicos* (responda o nome ou o número)\n" + "\n".join(
                         f"{i}. {t}" for i, t in enumerate(ag.obter_listas()["tecnico"], 1))
                        if "tecnico" in falta else "")), pendente.id

@@ -16,6 +16,7 @@ import io
 import json
 import os
 import re
+import unicodedata
 import urllib.error
 import urllib.request
 
@@ -642,17 +643,93 @@ def ler_os(conteudo, empresas=(), tipos=()):
     )
 
 
+def _sem_acento(texto):
+    return "".join(ch for ch in unicodedata.normalize("NFD", texto.lower()) if unicodedata.category(ch) != "Mn")
+
+
+# Rótulos das mensagens "RÓTULO: valor". A ordem importa: "contato do
+# associado" é telefone, e "modelo do veículo" não é o nome do cliente.
+ROTULOS_MENSAGEM = [
+    ("placa", r"placa"),
+    ("chassi", r"chassi"),
+    ("cliente_telefone", r"contato|telefone|celular|fone|whats"),
+    ("veiculo", r"veiculo|modelo|carro|moto\b"),
+    ("tipo_servico", r"^(tipo d[eo] )?servico|^tipo"),
+    ("data", r"^data|horario|agendamento"),
+    ("endereco", r"endereco|^local"),
+    ("bairro", r"^bairro"), ("cidade", r"^(cidade|municipio)"), ("uf", r"^(estado|uf)$"),
+    ("cep", r"^cep"), ("referencia", r"^(ref|referencia|ponto de referencia)$"),
+    ("tecnico", r"^tecnico"),
+    ("atendente", r"^atendente"),
+    ("empresa", r"cooperativa|empresa|seguradora|associacao"),
+    ("equipamento", r"^equipamento"),
+    ("numero_os", r"\bos$|protocolo"),
+    ("observacoes", r"^obs"),
+    ("cliente_nome", r"associado|cliente|segurado|proprietario|^nome"),
+]
+UFS = {"rio de janeiro": "RJ", "sao paulo": "SP", "minas gerais": "MG", "espirito santo": "ES"}
+
+
+def ler_rotulos(texto):
+    """Lê mensagem no formato "RÓTULO: valor", um por linha, sem depender de
+    maiúscula ou acento. Associado, segurado e proprietário = nome do cliente."""
+    achados, avulsas = {}, []
+
+    def guardar(rotulo, valor):
+        rotulo = _sem_acento(rotulo).strip()
+        campo = next((c for c, padrao in ROTULOS_MENSAGEM if re.search(padrao, rotulo)), None)
+        if campo and _espacos(valor):
+            achados.setdefault(campo, _espacos(valor).strip(" ,;"))
+        return campo
+
+    for linha in texto.replace("*", "").splitlines():
+        m = re.match(r"\s*([^:\d]{2,40}?)\s*:\s*(.*)$", linha)
+        if not m or not guardar(m.group(1), ""):
+            if linha.strip():
+                avulsas.append(linha)
+            continue
+        # O endereço costuma trazer bairro, cidade etc. na mesma linha.
+        partes = re.split(r"\b(BAIRRO|CIDADE|MUNIC[IÍ]PIO|ESTADO|UF|CEP|REFER[EÊ]NCIA|REF)\s*[:.]\s*", m.group(2), flags=re.I)
+        guardar(m.group(1), partes[0])
+        for rotulo, valor in zip(partes[1::2], partes[2::2]):
+            guardar(rotulo, valor)
+
+    c = dict(CAMPOS_VAZIOS)
+    for campo in ("numero_os", "tipo_servico", "empresa", "cliente_nome", "veiculo"):
+        c[campo] = achados.get(campo, "")
+    c["cliente_telefone"] = formatar_telefone(_achar(
+        r"(\(?\d{2}\)?\s*9?\s*\d{4}[-\s]?\d{4})", achados.get("cliente_telefone", "")))
+    c["placa"] = re.sub(r"[^A-Z0-9]", "", achados.get("placa", "").upper())[:7]
+    c["cep"] = formatar_cep(achados.get("cep"))
+    if achados.get("endereco"):
+        uf = achados.get("uf", "")
+        local = " - ".join(x for x in (achados.get("cidade", ""), UFS.get(_sem_acento(uf), uf)) if x)
+        c["endereco"] = ", ".join(x for x in (
+            " - ".join(x for x in (achados["endereco"], achados.get("bairro", "")) if x), local) if x)
+    c["observacoes"] = _juntar_observacoes([
+        achados.get("observacoes", ""),
+        *(avulsas if achados else []),
+        *(f"{nome}: {achados[k]}" for nome, k in (
+            ("Referência", "referencia"), ("Equipamento", "equipamento"),
+            ("Chassi", "chassi"), ("Atendente", "atendente")) if achados.get(k)),
+    ])[:600]
+    return c
+
+
 def ler_texto(texto, empresas=(), tipos=(), hoje=None):
     """Lê um serviço escrito em mensagem. Devolve (campos, origem), ou
     (None, "") quando a mensagem não parece ser um serviço."""
+    rotulos = ler_rotulos(texto)
+    if rotulos["cliente_nome"] and (rotulos["placa"] or rotulos["endereco"]):
+        return _completar(rotulos, ler_generico(texto)), "modelo"
     if ia_configurada():
         try:
             campos = ler_com_ia(texto, "text/plain", empresas, tipos, hoje)
             return campos, "ia" if campos else ""
         except ErroLeituraOS:
             pass  # IA fora do ar: tenta pelos formatos conhecidos
-    campos = ler_generico(texto)
+    campos = _completar(rotulos, ler_generico(texto))
     if _preenchidos(campos) < 2:
         return None, ""
-    campos["veiculo"] = _espacos(_achar(r"Ve\S{1,2}culo\s*:\s*([^\n]{2,60})", texto, flags=re.I))
+    campos["observacoes"] = ""  # texto corrido: as linhas já viraram campos
     return campos, "parcial"
