@@ -388,7 +388,7 @@ def ler_generico(t):
         if chave in T:
             c["tipo_servico"] = tipo
             break
-    c["numero_os"] = _achar(r"(?:N[º°o.]*\s*(?:da\s*)?OS|OS\s*N[º°o.]*|Protocolo)\s*:?\s*([A-Z0-9-]{4,})", t, flags=re.I)
+    c["numero_os"] = _achar(r"\b(?:N[º°o.]*\s*(?:da\s*)?OS|OS\s*N?[º°o.]*|Protocolo)\s*:?\s*\b(?=[A-Z-]*\d)([A-Z0-9-]{4,})", t, flags=re.I)
     c["cliente_nome"] = _espacos(_achar(
         r"(?:Nome/Raz\S{1,3}o Social|Propriet\S{1,3}rio|Associado|Segurado|Cliente|Nome)\s*:\s*([^\n]{3,80}?)(?:\s{2,}|\s+CPF|\n|$)", t))
     telefones = re.findall(r"\(?\b\d{2}\)?\s*9?\d{4}[-\s]?\d{4}\b", t)
@@ -719,6 +719,8 @@ def ler_rotulos(texto):
 def ler_texto(texto, empresas=(), tipos=(), hoje=None):
     """Lê um serviço escrito em mensagem. Devolve (campos, origem), ou
     (None, "") quando a mensagem não parece ser um serviço."""
+    # Rodapé fixo da Rastrear ("ALINHAMENTOS RASTREAR"...): não é dado da OS.
+    texto = re.split(r"(?im)^\W*alinhamentos\b", texto)[0]
     rotulos = ler_rotulos(texto)
     if rotulos["cliente_nome"] and (rotulos["placa"] or rotulos["endereco"]):
         return _completar(rotulos, ler_generico(texto)), "modelo"

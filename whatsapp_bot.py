@@ -563,7 +563,7 @@ def registrar_rotas(app, ag):
             return concluir(parada, origem == "parcial" and tipo != "text")
         pendente, motivo = ag.registrar_os_pendente(campos, avisos, ORIGEM, nome)
         if motivo:
-            return f"↩️ Não lancei de novo: essa OS {motivo}.", None
+            return f"↩️ Não lancei de novo: {'essa OS ' if motivo.startswith('já') else ''}{motivo}.", None
         return concluir(pendente, origem == "parcial" and tipo != "text")
 
     def resumo(c):

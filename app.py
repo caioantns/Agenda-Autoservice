@@ -909,6 +909,14 @@ def os_ja_existente(campos, chave):
         ).first()
         if servico:
             return f"essa placa já tem serviço em aberto na agenda ({servico.data})"
+    elif campos.get("cliente_nome") and campos.get("empresa") and campos.get("data"):
+        # Sem nº da OS e sem placa (carro novo): mesmo cliente, empresa e dia.
+        servico = Servico.query.filter(
+            Servico.cliente_nome == campos["cliente_nome"], Servico.empresa == campos["empresa"],
+            Servico.data == campos["data"], Servico.status.in_(["Agendado", "Em andamento"]),
+        ).first()
+        if servico:
+            return f"esse cliente já tem serviço em aberto na agenda ({servico.data})"
     return None
 
 
