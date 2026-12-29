@@ -30,7 +30,8 @@
 
 <div class="cartao">
   <h3>Quem pode mandar serviço</h3>
-  <p>O bot ignora qualquer outro número. Não cadastre aqui o número do próprio bot.</p>
+  <p>O bot ignora qualquer outro número. Não cadastre aqui o número do próprio bot.
+    Ligue cada contato ao técnico para o bot saber quem está falando ("meus serviços", "eu").</p>
   <div id="wa-autorizados" class="lista-usuarios"></div>
   <div class="campo"><label for="wa-nome">Nome</label><input type="text" id="wa-nome"></div>
   <div class="campo"><label for="wa-novo">Celular com DDD</label><input type="tel" id="wa-novo" placeholder="21 99999-9999"></div>
@@ -43,5 +44,6 @@
 {% endblock %}
 
 {% block scripts %}
-{% if ligado %}<script src="{{ url_for('static', filename='js/whatsapp.js') }}"></script>{% endif %}
+{% if ligado %}<script>const TECNICOS = {{ tecnicos | tojson }};</script>
+<script src="{{ url_for('static', filename='js/whatsapp.js') }}"></script>{% endif %}
 {% endblock %}

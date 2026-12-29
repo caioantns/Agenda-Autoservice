@@ -51,6 +51,15 @@ function desenharAutorizados(itens) {
     div.className = "item-usuario";
     div.innerHTML = `<div class="item-usuario-info"><span class="item-usuario-nome">${escaparHtml(a.nome || "Sem nome")}</span>
       <span class="item-usuario-obs">${escaparHtml(a.numero)}</span></div>`;
+    const escolha = document.createElement("select");
+    escolha.setAttribute("aria-label", `Técnico de ${a.nome || a.numero}`);
+    ["", ...TECNICOS].forEach((t) => escolha.add(new Option(t || "Sem técnico", t, false, t === a.tecnico)));
+    escolha.onchange = async () => {
+      const r = await apiEnviar(`/api/whatsapp/autorizados/${a.id}`, "PATCH", { tecnico: escolha.value });
+      mostrarToast(r.ok ? "Técnico ligado ao contato." : r.dados.erro || "Erro ao salvar.", r.ok ? undefined : "erro");
+      carregarAutorizados();
+    };
+    div.appendChild(escolha);
     const botao = document.createElement("button");
     botao.type = "button";
     botao.className = "botao";

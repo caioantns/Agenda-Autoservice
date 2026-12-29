@@ -2160,6 +2160,7 @@ def adicionar_colunas_que_faltam():
             ("tecnico", "VARCHAR(80) DEFAULT ''"),
             ("retirado_em", "TIMESTAMP"),
         ],
+        "whatsapp_autorizados": [("tecnico", "VARCHAR(80) DEFAULT ''")],
     }
     inspetor = inspect(db.engine)
     for tabela, colunas in colunas_novas.items():

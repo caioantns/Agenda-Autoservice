@@ -228,7 +228,17 @@ class WhatsAppAutorizado(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     nome = db.Column(db.String(80), default="")
     numero = db.Column(db.String(20), unique=True, nullable=False)  # 55 + DDD + 8 dígitos (sem o 9)
+    tecnico = db.Column(db.String(80), default="")  # quem é na lista de técnicos
 
     def to_dict(self):
         n = self.numero
-        return {"id": self.id, "nome": self.nome or "", "numero": f"({n[2:4]}) {'9' if n[4] in '6789' else ''}{n[4:8]}-{n[8:]}"}
+        return {"id": self.id, "nome": self.nome or "", "tecnico": self.tecnico or "", "numero": f"({n[2:4]}) {'9' if n[4] in '6789' else ''}{n[4:8]}-{n[8:]}"}
+
+
+class WhatsAppConversa(db.Model):
+    """O que o bot perguntou por último a cada número e está esperando resposta."""
+    __tablename__ = "whatsapp_conversas"
+
+    numero = db.Column(db.String(20), primary_key=True)
+    acao_json = db.Column(db.Text, default="{}")
+    atualizado_em = db.Column(db.DateTime, nullable=False)  # horário de Brasília

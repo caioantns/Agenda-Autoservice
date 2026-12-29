@@ -30,6 +30,7 @@ from datetime import date, timedelta
 from flask import abort, jsonify, render_template, request, session
 
 import leitor_os
+import whatsapp_comandos
 from models import db, OSPendente, WhatsAppAutorizado, WhatsAppMensagem
 
 ORIGEM = "whatsapp"
@@ -249,6 +250,12 @@ def achar_periodo(texto, normalizar):
 
 def _conferir_ao_iniciar():
     try:
+        import zxingcpp  # noqa: F401
+        from PIL import Image  # noqa: F401
+        print("WhatsApp: leitor de código de barras pronto.", flush=True)
+    except Exception as e:
+        print(f"WhatsApp: leitor de código de barras indisponível ({e}).", flush=True)
+    try:
         print(f"WhatsApp: Evolution respondeu, conexão '{estado_evolution()}'.", flush=True)
     except Exception as e:
         print(f"WhatsApp: Evolution não respondeu ({type(e).__name__}: {e}).", flush=True)
@@ -322,7 +329,7 @@ def registrar_rotas(app, ag):
     @ag.admin_obrigatorio
     def whatsapp_pagina():
         return render_template("whatsapp.html", aba_ativa="whatsapp", ligado=usa_evolution(),
-                               ia_configurada=leitor_os.ia_configurada())
+                               ia_configurada=leitor_os.ia_configurada(), tecnicos=ag.obter_listas()["tecnico"])
 
     @app.route("/api/whatsapp/estado")
     @ag.admin_obrigatorio
@@ -366,7 +373,19 @@ def registrar_rotas(app, ag):
             if not WhatsAppAutorizado.query.filter_by(numero=numero).first():
                 db.session.add(WhatsAppAutorizado(numero=numero, nome=(dados.get("nome") or "").strip()[:80]))
                 db.session.commit()
-        return jsonify([a.to_dict() for a in WhatsAppAutorizado.query.order_by(WhatsAppAutorizado.id)])
+        return jsonify([dict(a.to_dict(), tecnico=tecnico_do_numero(a.numero))
+                        for a in WhatsAppAutorizado.query.order_by(WhatsAppAutorizado.id)])
+
+    @app.route("/api/whatsapp/autorizados/<int:item_id>", methods=["PATCH"])
+    @ag.admin_obrigatorio
+    def whatsapp_ligar_tecnico(item_id):
+        contato = WhatsAppAutorizado.query.get_or_404(item_id)
+        tecnico = ((request.get_json(silent=True) or {}).get("tecnico") or "").strip()
+        if tecnico and tecnico not in ag.obter_listas()["tecnico"]:
+            return jsonify({"erro": "Esse técnico não está na lista."}), 400
+        contato.tecnico = tecnico
+        db.session.commit()
+        return jsonify({"ok": True})
 
     @app.route("/api/whatsapp/autorizados/<int:item_id>", methods=["DELETE"])
     @ag.admin_obrigatorio
@@ -385,6 +404,9 @@ def registrar_rotas(app, ag):
             session["role"] = "admin"
             try:
                 texto, pendente_id = tratar(msg)
+                if pendente_id:
+                    # Pergunta nova sobre uma OS: é ela que a próxima resposta curta responde.
+                    comandos.esquecer(canonizar_numero(msg["from"]))
             except leitor_os.ErroLeituraOS as e:
                 texto, pendente_id = f"❌ {e}", None
             except Exception:
@@ -430,11 +452,23 @@ def registrar_rotas(app, ag):
                 rf"\b{re.escape(ag.normalizar_texto(o))}\b", t)), "")
         return {k: v for k, v in achados.items() if v}
 
-    def ler_tecnico(texto, tecnicos):
+    comandos = whatsapp_comandos.Comandos(ag, achar_data)
+
+    def tecnico_do_numero(numero):
+        """Técnico ligado ao contato: o escolhido na tela ou, se vazio, o que tem o mesmo nome."""
+        contato = WhatsAppAutorizado.query.filter_by(numero=numero).first()
+        if not contato:
+            return ""
+        tecnicos = ag.obter_listas()["tecnico"]
+        return contato.tecnico if contato.tecnico in tecnicos else ag.casar_tecnico(contato.nome, tecnicos)
+
+    def ler_tecnico(texto, tecnicos, eu=""):
         """Técnico na resposta: número da lista, nome, primeiro nome ou "sem técnico"."""
         t = ag.normalizar_texto(texto).strip(" .!")
         if re.fullmatch(r"\d{1,2}", t):
             return {"tecnico": tecnicos[int(t) - 1]} if 0 < int(t) <= len(tecnicos) else {}
+        if eu and re.search(r"\b(eu|comigo|mim)\b", t):
+            return {"tecnico": eu}
         if re.search(r"\b(sem tecnico|ninguem|nenhum)\b", t):
             return {"tecnico": "", "sem_tecnico": True}
         achados = [x for x in tecnicos if re.search(
@@ -444,6 +478,7 @@ def registrar_rotas(app, ag):
     def tratar(msg):
         numero, tipo = canonizar_numero(msg["from"]), msg.get("type")
         listas = ag.obter_listas()
+        eu = tecnico_do_numero(numero)
 
         if tipo == "text":
             texto = msg["text"].get("body", "").strip()
@@ -451,9 +486,13 @@ def registrar_rotas(app, ag):
             citada = WhatsAppMensagem.query.filter_by(
                 wa_id=(msg.get("context") or {}).get("id", ""), numero=numero).first()
             alvo = next((p for p in abertas if citada and p.id == citada.pendente_id), None)
+            if not alvo:
+                resposta = comandos.tratar_texto(numero, eu, texto)
+                if resposta:
+                    return resposta, None
             complemento = ler_complemento(texto, listas)
             if (alvo or abertas) and not complemento.get("tecnico"):
-                complemento.update(ler_tecnico(texto, listas["tecnico"]))
+                complemento.update(ler_tecnico(texto, listas["tecnico"], eu))
             parece_os = re.search(r"\b[A-Za-z]{3}-?\d[A-Za-z0-9]\d{2}\b", texto) or len(texto) > 120
             cancelar = ag.normalizar_texto(texto).strip(" .!") in ("cancelar", "descartar", "esquece")
             limpo = ag.normalizar_texto(texto).strip(" .!")
@@ -485,8 +524,18 @@ def registrar_rotas(app, ag):
             legenda = texto
         elif tipo in ("document", "image"):
             conteudo = baixar_arquivo(msg[tipo]["id"])
-            campos, origem = leitor_os.ler_os(conteudo, listas["empresa"], listas["tipo_servico"])
             legenda = msg[tipo].get("caption", "")
+            if not conteudo.lstrip()[:5].startswith(b"%PDF"):
+                # Foto: etiqueta de equipamento (código de barras) ou foto de uma OS.
+                codigo = whatsapp_comandos.ler_codigo_de_barras(conteudo)
+                esperando = (comandos.conversa(numero) or {}).get("falta")
+                da_etiqueta = esperando or comandos.interpretar(legenda)[0]
+                if codigo and (da_etiqueta or whatsapp_comandos.imei_valido(codigo) or not leitor_os.ia_configurada()):
+                    return comandos.tratar_foto(numero, eu, codigo, legenda), None
+                if not codigo and (da_etiqueta or not leitor_os.ia_configurada()):
+                    return ("📷 Não achei um código de barras nessa foto. Tente mais de perto, com boa luz e "
+                            "a etiqueta reta, ou digite a placa e o número. Se for foto de uma OS, mande em PDF ou texto."), None
+            campos, origem = leitor_os.ler_os(conteudo, listas["empresa"], listas["tipo_servico"])
         elif tipo == "reaction":
             return "", None
         else:
@@ -537,7 +586,7 @@ def registrar_rotas(app, ag):
                     + (f"A data da OS ({c['data']}) já passou.\n" if passou else "")
                     + f"Me diga {lista}."
                     + (f"\n\n🏢 *Empresas:* {', '.join(ag.obter_listas()['empresa'])}" if "empresa" in falta else "")
-                    + ("\n\n🔧 *Técnicos* (responda o nome ou o número)\n" + "\n".join(
+                    + ("\n\n🔧 *Técnicos* (responda o nome, o número ou \"eu\")\n" + "\n".join(
                         f"{i}. {t}" for i, t in enumerate(ag.obter_listas()["tecnico"], 1))
                        if "tecnico" in falta else "")), pendente.id
         dados = dict(c, status="Agendado", valor=0, os_pendente_id=pendente.id)

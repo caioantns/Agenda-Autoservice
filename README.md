@@ -126,6 +126,10 @@ confirmando. Se faltar data, período, tipo ou empresa, ele pergunta. O técnico
 ele pergunta sempre, a não ser que venha escrito na mensagem. Arquivo
 `whatsapp_bot.py`. Foto, PDF escaneado e texto solto precisam da `ANTHROPIC_API_KEY`.
 
+**Comandos** (`whatsapp_comandos.py`; no WhatsApp, "ajuda" mostra a lista): consultar a
+agenda, fechar serviço ("ABC1D23 feito") e registrar o equipamento pela foto do código de
+barras. Cada contato é ligado a um técnico em **Mais > WhatsApp**.
+
 **Em uso: Evolution API** (número comum, por QR code). Não é oficial, então o número
 pode ser banido: use um chip separado. No Railway, os serviços `evolution` e
 `Postgres` são só dele. Variáveis do app: `EVOLUTION_URL` e `EVOLUTION_API_KEY`.
