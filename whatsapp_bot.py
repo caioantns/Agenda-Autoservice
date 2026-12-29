@@ -11,6 +11,7 @@ Regras de segurança:
 - só atende números autorizados (tela "WhatsApp"); os demais são ignorados;
 - nunca inicia conversa: só responde a quem mandou;
 - nunca inventa: se faltar data, período, tipo ou empresa, pergunta;
+- sempre pergunta o técnico, a não ser que a pessoa já tenha dito na mensagem;
 - não lança a mesma OS duas vezes (mesmas regras da caixa "OS novas").
 """
 
@@ -32,9 +33,11 @@ import leitor_os
 from models import db, OSPendente, WhatsAppAutorizado, WhatsAppMensagem
 
 ORIGEM = "whatsapp"
-OBRIGATORIOS = ("data", "periodo", "tipo_servico", "empresa")
+OBRIGATORIOS = ("data", "periodo", "tipo_servico", "empresa", "tecnico")
 ROTULOS = {"data": "a data", "periodo": "o período (manhã, tarde ou integral)",
-           "tipo_servico": "o tipo de serviço", "empresa": "a empresa"}
+           "tipo_servico": "o tipo de serviço", "empresa": "a empresa", "tecnico": "o técnico"}
+CORTESIAS = {"ok", "okay", "blz", "beleza", "valeu", "vlw", "obrigado", "obrigada", "oi", "ola",
+             "bom dia", "boa tarde", "boa noite", "certo", "show", "sim", "nao"}
 LIMITE_ARQUIVO = 20 * 1024 * 1024
 # Uma mensagem por vez: evita lançar duas vezes a mesma OS enviada em sequência.
 _trava = threading.Lock()
@@ -404,6 +407,8 @@ def registrar_rotas(app, ag):
 
     def faltando(campos):
         falta = [c for c in OBRIGATORIOS if not campos.get(c)]
+        if "tecnico" in falta and (campos.get("sem_tecnico") or not ag.obter_listas()["tecnico"]):
+            falta.remove("tecnico")
         if "data" not in falta:
             d = ag.datetime.strptime(campos["data"], "%d/%m/%Y").date()
             if d < ag.hoje_brasil():
@@ -425,6 +430,17 @@ def registrar_rotas(app, ag):
                 rf"\b{re.escape(ag.normalizar_texto(o))}\b", t)), "")
         return {k: v for k, v in achados.items() if v}
 
+    def ler_tecnico(texto, tecnicos):
+        """Técnico na resposta: número da lista, nome, primeiro nome ou "sem técnico"."""
+        t = ag.normalizar_texto(texto).strip(" .!")
+        if re.fullmatch(r"\d{1,2}", t):
+            return {"tecnico": tecnicos[int(t) - 1]} if 0 < int(t) <= len(tecnicos) else {}
+        if re.search(r"\b(sem tecnico|ninguem|nenhum)\b", t):
+            return {"tecnico": "", "sem_tecnico": True}
+        achados = [x for x in tecnicos if re.search(
+            rf"\b{re.escape(ag.normalizar_texto(x).split(' ')[0])}\b", t)]
+        return {"tecnico": achados[0]} if len(achados) == 1 else {}
+
     def tratar(msg):
         numero, tipo = canonizar_numero(msg["from"]), msg.get("type")
         listas = ag.obter_listas()
@@ -436,8 +452,18 @@ def registrar_rotas(app, ag):
                 wa_id=(msg.get("context") or {}).get("id", ""), numero=numero).first()
             alvo = next((p for p in abertas if citada and p.id == citada.pendente_id), None)
             complemento = ler_complemento(texto, listas)
+            if (alvo or abertas) and not complemento.get("tecnico"):
+                complemento.update(ler_tecnico(texto, listas["tecnico"]))
             parece_os = re.search(r"\b[A-Za-z]{3}-?\d[A-Za-z0-9]\d{2}\b", texto) or len(texto) > 120
             cancelar = ag.normalizar_texto(texto).strip(" .!") in ("cancelar", "descartar", "esquece")
+            limpo = ag.normalizar_texto(texto).strip(" .!")
+            # Nome que não está na lista: avisa, em vez de ficar quieto.
+            recente = len(abertas) == 1 and (
+                ag.datetime.now(ag.FUSO_BRASIL).replace(tzinfo=None) - abertas[0].criado_em) < timedelta(hours=2)
+            if (not complemento and not cancelar and not parece_os and (alvo or (
+                    recente and len(limpo.split()) <= 3 and limpo not in CORTESIAS))):
+                pergunta, pendente_id = concluir(alvo or abertas[0])
+                return f"Não entendi essa resposta.\n\n{pergunta}", pendente_id
             if alvo or (abertas and not parece_os and (complemento or cancelar)):
                 if not alvo and len(abertas) > 1:
                     return ("Tem mais de uma OS esperando resposta. Responda *em cima* da pergunta "
@@ -472,6 +498,10 @@ def registrar_rotas(app, ag):
         if tipo == "text":
             extra = {k: v for k, v in extra.items() if not campos.get(k)}
         campos.update(extra)
+        # Técnico só vale se a pessoa disse: o nome no texto pode ser do cliente.
+        dito = re.search(r"\btecnico\b\W*(?:e\s+)?(?:o\s+)?(.{1,60})", ag.normalizar_texto(legenda))
+        campos["tecnico"] = (ler_tecnico(dito.group(1), listas["tecnico"]).get("tecnico", "") if dito
+                             else "" if tipo == "text" else extra.get("tecnico", ""))
         nome = (msg.get("document") or {}).get("filename", "")
         pendente, motivo = ag.registrar_os_pendente(campos, avisos, ORIGEM, nome)
         if motivo:
@@ -494,7 +524,10 @@ def registrar_rotas(app, ag):
             passou = "data" in falta and c.get("data")
             return (f"🟡 *Falta pouco para agendar*\n{resumo(c)}\n\n"
                     + (f"A data da OS ({c['data']}) já passou.\n" if passou else "")
-                    + f"Me diga {lista}."), pendente.id
+                    + f"Me diga {lista}."
+                    + ("\n\n🔧 *Técnicos* (responda o nome ou o número)\n" + "\n".join(
+                        f"{i}. {t}" for i, t in enumerate(ag.obter_listas()["tecnico"], 1))
+                       if "tecnico" in falta else "")), pendente.id
         dados = dict(c, status="Agendado", valor=0, os_pendente_id=pendente.id)
         if c.get("cep") and c.get("endereco") and c["cep"] not in c["endereco"]:
             dados["endereco"] = f"{c['endereco']}, {c['cep']}"

@@ -122,7 +122,8 @@ nº da OS, data, período, empresa e observações) para conferência antes de s
 ## Bot do WhatsApp (lança OS na agenda)
 
 Mande a OS (PDF, foto ou texto) para o número do bot: ele lê, agenda e responde
-confirmando. Se faltar data, período, tipo ou empresa, ele pergunta. Arquivo
+confirmando. Se faltar data, período, tipo ou empresa, ele pergunta. O técnico
+ele pergunta sempre, a não ser que venha escrito na mensagem. Arquivo
 `whatsapp_bot.py`. Foto, PDF escaneado e texto solto precisam da `ANTHROPIC_API_KEY`.
 
 **Em uso: Evolution API** (número comum, por QR code). Não é oficial, então o número
