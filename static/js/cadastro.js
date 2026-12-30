@@ -134,6 +134,12 @@ async function enviarFormulario() {
     }
   }
 
+  let valorFinal = valorNumerico;
+  if (status === "Frustrado") {
+    valorFinal = await perguntarValorFrustrada(valorNumerico);
+    if (valorFinal === null) return;
+  }
+
   const corpo = {
     data: converterDataParaBR(document.getElementById("f-data").value),
     periodo: document.getElementById("f-periodo").value,
@@ -148,7 +154,7 @@ async function enviarFormulario() {
     tecnico: document.getElementById("f-tecnico").value.trim(),
     os_pendente_id: osPendenteId,
     status: status,
-    valor: valorNumerico,
+    valor: valorFinal,
     observacoes: document.getElementById("f-observacoes").value.trim(),
     equipamento_retirado_codigo: equipamentoRetirado,
     equipamento_instalado_codigos: equipamentosInstalados,

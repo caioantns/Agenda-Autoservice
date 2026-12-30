@@ -1,5 +1,5 @@
 // Gráficos de pizza (rosca) do Resumo: por empresa e por tipo de serviço,
-// alternando entre valor recebido e quantidade de serviços finalizados.
+// alternando entre valor recebido e quantidade de serviços finalizados e frustrados.
 const CORES_GRAFICO = ["#2456A6", "#2E9E6B", "#E8A13A", "#8E6CC8", "#D95F5F", "#4FA3A5", "#98A2B3"];
 const modosGrafico = { empresa: "valor", tipo: "valor" };
 const dadosGraficos = { empresa: [], tipo: [] };
@@ -27,7 +27,7 @@ function desenharGrafico(chave) {
   const total = fatias.reduce((s, i) => s + i[modo], 0);
 
   if (!fatias.length || total <= 0) {
-    container.innerHTML = `<p class="grafico-vazio">Nenhum serviço finalizado neste mês.</p>`;
+    container.innerHTML = `<p class="grafico-vazio">Nenhum serviço finalizado ou frustrado neste mês.</p>`;
     return;
   }
 
@@ -102,7 +102,8 @@ async function carregarResumo() {
     cartao.innerHTML = `
       <div>
         <div class="cartao-tecnico-nome"> ${escaparHtml(item.tecnico)}</div>
-        <div class="cartao-tecnico-sub">${item.finalizados} serviço(s) finalizado(s)</div>
+        <div class="cartao-tecnico-sub">${item.finalizados} finalizado(s)${item.frustrados
+          ? ` · ${item.frustrados} frustrado(s): ${formatarValorReais(item.valor_frustrados)}` : ""}</div>
       </div>
       <div class="cartao-tecnico-valor">${formatarValorReais(item.valor)}</div>
     `;

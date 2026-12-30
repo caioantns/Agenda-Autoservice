@@ -1132,3 +1132,6 @@ body {
 .importar-xml-stat.ok strong { color: #128C4B; }
 .importar-xml-stat.aviso strong { color: #B54708; }
 .importar-xml-lista { font-size: 13.5px; line-height: 1.7; color: var(--ink-2); margin-bottom: 14px; }
+
+/* O valor do técnico no Resumo não quebra em duas linhas. */
+.cartao-tecnico-valor { white-space: nowrap; padding-left: 12px; }

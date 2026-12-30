@@ -26,7 +26,8 @@ AJUDA = """🤖 *O que eu faço*
 
 *Agendar:* mande a OS em PDF ou texto.
 *Consultar:* "meus serviços", "serviços de amanhã", "o que o Marcus tem na sexta" ou só a placa.
-*Fechar:* "ABC1D23 feito" (ou "frustrado", "em andamento").
+*Fechar:* "ABC1D23 feito" (ou "em andamento").
+*Frustrada:* "ABC1D23 frustrado 50". Sem o valor, eu pergunto.
 *Equipamento:* foto da etiqueta com a placa na legenda. Se escrever "feito" junto, já fecho o serviço.
 
 Para desistir de uma pergunta minha, responda "cancelar"."""
@@ -42,6 +43,15 @@ def imei_valido(codigo):
         d *= 1 + i % 2
         soma += d - 9 if d > 9 else d
     return soma % 10 == 0
+
+
+def ler_valor(texto):
+    """"50", "R$ 50,00", "1.500", "sem valor" -> número; None se não é um valor."""
+    t = (texto or "").strip().lower().strip(" .!")
+    if t in ("sem valor", "nada", "zero", "nao", "não"):
+        return 0.0
+    m = re.fullmatch(r"(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+|\d{1,6})(?:[.,](\d{1,2}))?\s*(?:reais|real)?", t)
+    return float(f"{m.group(1).replace('.', '')}.{m.group(2) or 0}") if m else None
 
 
 def ler_codigo_de_barras(conteudo):
@@ -106,7 +116,15 @@ class Comandos:
         acao["codigo"] = codigo
         if status:
             acao["status"] = status
+        if status == "Frustrado":
+            acao["valor"] = self.valor_junto(legenda)
         return self.avancar(numero, eu, acao)
+
+    def valor_junto(self, texto):
+        """Valor escrito na mesma mensagem: "ABC1D23 frustrado 50"."""
+        resto = re.sub(PLACA, " ", texto or "")
+        m = re.search(r"frustr\w*\W*(?:valor|de|por|com)?\s*((?:r\$\s*)?\d[\d.,]*(?:\s*reais)?|sem valor)\s*$", resto, re.I)
+        return ler_valor(m.group(1)) if m else None
 
     def interpretar(self, texto):
         t = self.ag.normalizar_texto(texto)
@@ -136,16 +154,19 @@ class Comandos:
         # Fora de uma conversa, só vale frase curta: "ABC1D23 feito".
         sobra = re.sub(PLACA, "", texto).split()
         if acao:
+            if status == "Frustrado":
+                acao["valor"] = self.valor_junto(texto)
             if self.responder_pergunta(acao, t, placa, status, codigo):
                 return self.avancar(numero, eu, acao)
             if not placa and len(t.split()) <= 3 and t not in ("obrigado", "obrigada", "valeu", "bom dia", "boa tarde", "boa noite"):
                 return f"Não entendi. {acao.get('pergunta') or 'Responda a pergunta acima'} Ou diga *cancelar*."
         if placa and (status or codigo) and len(sobra) <= 8:
-            return self.avancar(numero, eu, {"placa": placa, "status": status, "codigo": codigo})
+            return self.avancar(numero, eu, {"placa": placa, "status": status, "codigo": codigo,
+                                             "valor": self.valor_junto(texto)})
         if placa and not sobra:
             return self.mostrar_placa(placa)
         if status and len(sobra) <= 3:
-            return self.avancar(numero, eu, {"status": status, "codigo": codigo})
+            return self.avancar(numero, eu, {"status": status, "codigo": codigo, "valor": self.valor_junto(texto)})
         return None
 
     def responder_pergunta(self, acao, t, placa, status, codigo):
@@ -165,6 +186,9 @@ class Comandos:
                 acao["servico_id"] = opcoes[int(t) - 1]
                 return True
             return False
+        if falta == "valor":
+            acao["valor"] = ler_valor(t)
+            return acao["valor"] is not None
         if falta in ("instalado", "retirado"):
             m = re.fullmatch(r"(?=.*\d)[a-z0-9-]{4,40}", t)
             if m and t not in SIM | NAO:
@@ -253,11 +277,17 @@ class Comandos:
             acao["pergunta"] = texto
             return self.perguntar(numero, acao, falta, cabecalho + texto)
 
-        if acao.get("status") in ("Em andamento", "Frustrado") and not acao.get("codigo"):
+        if acao.get("status") == "Frustrado" and acao.get("valor") is None:
+            atual = f" (o valor atual do serviço é R$ {s.valor:.2f})".replace(".", ",") if s.valor else ""
+            return pergunta("valor", f"Qual o valor da *frustrada*?{atual} Se não tiver, responda 0.")
+        if acao.get("status") == "Frustrado" or (acao.get("status") == "Em andamento" and not acao.get("codigo")):
             s.status = acao["status"]
+            if s.status == "Frustrado":
+                s.valor = acao["valor"]
             db.session.commit()
             self.esquecer(numero)
-            return f"{'🚧' if s.status == 'Em andamento' else '⚠️'} {cabecalho}Marcado como *{s.status}*."
+            return f"{'🚧' if s.status == 'Em andamento' else '⚠️'} {cabecalho}Marcado como *{s.status}*." + (
+                f"\n💰 Valor: R$ {s.valor:.2f}".replace(".", ",") if s.status == "Frustrado" else "")
 
         manutencao, retirada = ag.tipo_e_manutencao(s.tipo_servico), ag.tipo_exige_retirado(s.tipo_servico)
         instalados = acao.setdefault("instalados", ag.codigos_instalados_lista(s.equipamento_instalado_codigo))

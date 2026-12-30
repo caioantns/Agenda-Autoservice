@@ -143,6 +143,43 @@ function parseValorInput(texto) {
   return isNaN(v) ? null : v;
 }
 
+// Pergunta o valor da frustrada (ela entra no Resumo com valor próprio).
+// Devolve o número informado, ou null se a pessoa cancelar.
+function perguntarValorFrustrada(valorDoServico) {
+  return new Promise((resolver) => {
+    const modal = document.createElement("div");
+    modal.className = "modal";
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-label", "Valor da frustrada");
+    modal.innerHTML = `<form class="modal-conteudo">
+      <h3>Valor da frustrada</h3>
+      <div class="campo">
+        <label for="valor-frustrada">Quanto vocês recebem por essa visita? (0 se nada)</label>
+        <input type="text" id="valor-frustrada" inputmode="decimal" placeholder="0,00" autocomplete="off">
+      </div>
+      ${Number(valorDoServico) > 0 ? `<p>Valor atual do serviço: ${formatarValorReais(valorDoServico)}. O novo valor fica no lugar dele.</p>` : ""}
+      <button type="submit" class="botao botao-primario botao-bloco">Marcar como frustrada</button>
+      <button type="button" class="botao botao-bloco" style="margin-top:8px">Voltar</button>
+    </form>`;
+    const campo = modal.querySelector("input");
+    const fechar = (valor) => { modal.remove(); resolver(valor); };
+    modal.querySelector("form").onsubmit = (ev) => {
+      ev.preventDefault();
+      const texto = campo.value.trim();
+      const valor = /^(R\$)?\s*\d{1,3}(\.\d{3})+$/.test(texto) ? Number(texto.replace(/\D/g, "")) : parseValorInput(texto);
+      if (!/\d/.test(texto) || valor === null || valor < 0) {
+        mostrarToast("Informe o valor. Se não houver, digite 0.", "erro");
+        campo.focus();
+        return;
+      }
+      fechar(valor);
+    };
+    modal.querySelector("button[type=button]").onclick = () => fechar(null);
+    document.body.appendChild(modal);
+    campo.focus();
+  });
+}
+
 const STATUS_CLASSES = {
   "Agendado": "agendado",
   "Em andamento": "em-andamento",

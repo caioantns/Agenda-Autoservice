@@ -433,7 +433,14 @@ function fecharDetalhe() {
 }
 
 async function mudarStatusRapido(id, novoStatus) {
-  const resultado = await apiEnviar(`/api/servicos/${id}/status`, "PATCH", { status: novoStatus });
+  const mudanca = { status: novoStatus };
+  if (novoStatus === "Frustrado") {
+    const atual = servicosDoDiaCache.find((s) => s.id === id);
+    const valor = await perguntarValorFrustrada(atual && atual.valor);
+    if (valor === null) return;
+    mudanca.valor = valor;
+  }
+  const resultado = await apiEnviar(`/api/servicos/${id}/status`, "PATCH", mudanca);
   if (!resultado.ok) {
     if (resultado.dados.precisa_equipamento) {
       mostrarToast(resultado.dados.erro, "erro");
@@ -626,6 +633,14 @@ async function salvarEdicao() {
     }
   }
 
+  // Acabou de virar Frustrado: confirma o valor da frustrada.
+  let valorFinal = valorNumerico;
+  const original = servicosDoDiaCache.find((s) => s.id === servicoSelecionadoId);
+  if (status === "Frustrado" && (!original || original.status !== "Frustrado")) {
+    valorFinal = await perguntarValorFrustrada(valorNumerico);
+    if (valorFinal === null) return;
+  }
+
   const corpo = {
     data: converterDataParaBR(document.getElementById("e-data").value),
     periodo: document.getElementById("e-periodo").value,
@@ -639,7 +654,7 @@ async function salvarEdicao() {
     veiculo: document.getElementById("e-veiculo").value.trim(),
     tecnico: document.getElementById("e-tecnico").value.trim(),
     status: status,
-    valor: valorNumerico,
+    valor: valorFinal,
     equipamento_retirado_codigo: equipamentoRetirado,
     equipamento_instalado_codigos: equipamentosInstalados,
     houve_troca_equipamento: houveTrocaEquipamento,

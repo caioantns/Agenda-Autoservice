@@ -218,7 +218,10 @@ def validar_data(texto):
 def validar_valor(texto):
     if texto is None or str(texto).strip() == "":
         return 0.0
+    milhar = isinstance(texto, str) and re.fullmatch(r"(?:R\$)?\s*\d{1,3}(?:\.\d{3})+", texto.strip())
     texto = str(texto).strip().replace("R$", "").replace(" ", "")
+    if milhar:   # "1.500" digitado é mil e quinhentos
+        texto = texto.replace(".", "")
     if "," in texto and "." in texto:
         texto = texto.replace(".", "").replace(",", ".")
     elif "," in texto:
@@ -1114,6 +1117,14 @@ def atualizar_status(servico_id):
     if erro_equipamento:
         return jsonify({"erro": erro_equipamento, "precisa_equipamento": True}), 400
 
+    if novo_status == "Frustrado" and (servico.status != "Frustrado" or "valor" in dados):
+        # A frustrada entra no Resumo com valor próprio: ele tem que ser informado.
+        texto_valor = dados.get("valor")
+        valor = validar_valor(texto_valor)
+        if texto_valor is None or str(texto_valor).strip() == "" or valor is None:
+            return jsonify({"erro": "Informe o valor da frustrada (0 se não houver).", "precisa_valor": True}), 400
+        servico.valor = valor
+
     servico.status = novo_status
     db.session.commit()
 
@@ -1265,10 +1276,10 @@ def proximos_7_dias():
     return jsonify({"total": len(servicos), "servicos": servicos})
 
 
-def servicos_finalizados_do_mes(ano, mes, empresa=""):
-    """Serviços com status Finalizada no mês/ano informado, opcionalmente de uma
+def servicos_do_resumo(ano, mes, empresa=""):
+    """Serviços Finalizados e Frustrados (que também têm valor) do mês/ano, opcionalmente de uma
     empresa só. Técnico logado só enxerga os próprios. Ordenados por data."""
-    query = Servico.query.filter_by(status="Finalizada")
+    query = Servico.query.filter(Servico.status.in_(["Finalizada", "Frustrado"]))
     tecnico_sessao = tecnico_da_sessao()
     if tecnico_sessao is not None:
         query = query.filter_by(tecnico=tecnico_sessao)
@@ -1321,7 +1332,7 @@ def _estilizar_cabecalho(ws):
 def exportar_servicos_excel():
     """Sem parâmetros: backup completo (todos os serviços visíveis para o
     usuário), no formato aceito pelo importador.
-    Com ?ano=&mes= (e opcionalmente &empresa=): só os serviços finalizados daquele
+    Com ?ano=&mes= (e opcionalmente &empresa=): só os serviços finalizados e frustrados daquele
     mês — o mesmo recorte mostrado na tela de Resumo — com uma segunda aba
     contendo o total por técnico."""
     ano = request.args.get("ano", type=int)
@@ -1330,7 +1341,7 @@ def exportar_servicos_excel():
     relatorio_mensal = bool(ano and mes and 1 <= mes <= 12)
 
     if relatorio_mensal:
-        servicos = servicos_finalizados_do_mes(ano, mes, empresa)
+        servicos = servicos_do_resumo(ano, mes, empresa)
     else:
         tecnico_filtro = tecnico_da_sessao()
         query = Servico.query.order_by(Servico.id)
@@ -1366,26 +1377,29 @@ def exportar_servicos_excel():
         _append_excel(resumo_ws, [f"Resumo de {MESES_PT[mes - 1]}/{ano}" + (f" — {empresa}" if empresa else " — todas as empresas")])
         resumo_ws["A1"].font = Font(bold=True, size=13)
         _append_excel(resumo_ws, [])
-        _append_excel(resumo_ws, ["Técnico", "Serviços finalizados", "Valor"])
+        _append_excel(resumo_ws, ["Técnico", "Finalizados", "Frustrados", "Valor finalizados", "Valor frustrados", "Valor total"])
         for celula in resumo_ws[3]:
             celula.font = Font(bold=True, color="FFFFFF")
             celula.fill = PatternFill("solid", fgColor="2F5496")
 
         por_tecnico = {}
         for s in servicos:
-            item = por_tecnico.setdefault(s.tecnico or "(sem técnico)", [0, 0.0])
-            item[0] += 1
-            item[1] += s.valor or 0.0
-        for tecnico, (finalizados, valor) in sorted(por_tecnico.items()):
-            _append_excel(resumo_ws, [tecnico, finalizados, valor])
-        _append_excel(resumo_ws, ["Total", len(servicos), sum(s.valor or 0.0 for s in servicos)])
+            item = por_tecnico.setdefault(s.tecnico or "(sem técnico)", [0, 0, 0.0, 0.0])
+            frustrado = int(s.status == "Frustrado")
+            item[frustrado] += 1
+            item[2 + frustrado] += s.valor or 0.0
+        for tecnico, item in sorted(por_tecnico.items()):
+            _append_excel(resumo_ws, [tecnico, *item, item[2] + item[3]])
+        totais = [sum(item[i] for item in por_tecnico.values()) for i in range(4)]
+        _append_excel(resumo_ws, ["Total", *totais, totais[2] + totais[3]])
         for celula in resumo_ws[resumo_ws.max_row]:
             celula.font = Font(bold=True)
-        for linha in resumo_ws.iter_rows(min_row=4, min_col=3, max_col=3):
-            linha[0].number_format = 'R$ #,##0.00'
+        for linha in resumo_ws.iter_rows(min_row=4, min_col=4, max_col=6):
+            for celula in linha:
+                celula.number_format = 'R$ #,##0.00'
         resumo_ws.column_dimensions["A"].width = 28
-        resumo_ws.column_dimensions["B"].width = 16
-        resumo_ws.column_dimensions["C"].width = 16
+        for coluna in "BCDEF":
+            resumo_ws.column_dimensions[coluna].width = 18
 
         sufixo_empresa = "".join(c if c.isalnum() else "_" for c in empresa).strip("_")
         nome_arquivo = f"resumo_{ano}-{mes:02d}" + (f"_{sufixo_empresa}" if sufixo_empresa else "") + ".xlsx"
@@ -1532,14 +1546,21 @@ def resumo_mensal(ano, mes):
 
     # Recorte da tela (respeita o filtro de empresa) e, para o gráfico por
     # empresa, o mês inteiro sem esse filtro — senão a pizza teria uma fatia só.
-    servicos = servicos_finalizados_do_mes(ano, mes, empresa)
-    servicos_todas_empresas = servicos if not empresa else servicos_finalizados_do_mes(ano, mes)
+    servicos = servicos_do_resumo(ano, mes, empresa)
+    servicos_todas_empresas = servicos if not empresa else servicos_do_resumo(ano, mes)
 
-    contagem = {t: {"finalizados": 0, "valor": 0.0} for t in tecnicos}
+    def zerado():
+        return {"finalizados": 0, "frustrados": 0, "valor": 0.0, "valor_frustrados": 0.0}
+
+    contagem = {t: zerado() for t in tecnicos}
     for s in servicos:
         tecnico = s.tecnico or "(sem técnico)"
-        item = contagem.setdefault(tecnico, {"finalizados": 0, "valor": 0.0})
-        item["finalizados"] += 1
+        item = contagem.setdefault(tecnico, zerado())
+        if s.status == "Frustrado":
+            item["frustrados"] += 1
+            item["valor_frustrados"] += s.valor or 0.0
+        else:
+            item["finalizados"] += 1
         item["valor"] += s.valor or 0.0
 
     total_finalizados = sum(v["finalizados"] for v in contagem.values())
@@ -1557,6 +1578,7 @@ def resumo_mensal(ano, mes):
     return jsonify({
         "por_tecnico": [{"tecnico": t, **v} for t, v in sorted(contagem.items())],
         "total_finalizados": total_finalizados,
+        "total_frustrados": sum(v["frustrados"] for v in contagem.values()),
         "total_valor": total_valor,
         "por_empresa": agrupar(servicos_todas_empresas, "empresa", "(sem empresa)"),
         "por_tipo": agrupar(servicos, "tipo_servico", "(sem tipo)"),
